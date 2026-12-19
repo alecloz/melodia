@@ -4,6 +4,7 @@ import sqlite3
 from backend.app.music.cache import MusicCache
 from backend.app.music.service import MusicService
 from backend.app.music.providers.musicbrainz import MusicBrainzProvider
+from backend.app.music.providers.bandcamp import BandcampProvider
 from backend.app.music.providers.rutube import RutubeProvider
 from backend.app.music.providers.youtube import YouTubeProvider
 from backend.app.music.exceptions import ProviderConfigurationError
@@ -19,8 +20,11 @@ def create_music_service(
 
     metadata_provider = MusicBrainzProvider()
 
-    # Приоритет: RUTUBE → YouTube.
-    playback_providers = [RutubeProvider()]
+    # Приоритет: Bandcamp → RUTUBE → YouTube.
+    playback_providers = [
+        BandcampProvider(),
+        RutubeProvider(),
+    ]
 
     try:
         playback_providers.append(YouTubeProvider())

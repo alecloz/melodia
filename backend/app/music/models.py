@@ -9,6 +9,7 @@ class Provider(StrEnum):
     YOUTUBE = "youtube"
     RUTUBE = "rutube"
     VK = "vk"
+    BANDCAMP = "bandcamp"
 
 
 @dataclass(frozen=True)
