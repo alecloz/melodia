@@ -16,6 +16,8 @@ from backend.app.agents.llm import (
     ToolCall,
 )
 
+from backend.app.agents.observability import RunControl
+
 
 RESULT_TOOL = {
     "name": "submit_result",
@@ -98,6 +100,8 @@ class GigaChatLLM:
         self,
         model: str = "GigaChat-2",
         ca_bundle_file: str | None = None,
+        *,
+        run_control: RunControl | None = None,
     ):
         load_dotenv(dotenv_path=Path.cwd() / ".env")
 
@@ -105,6 +109,7 @@ class GigaChatLLM:
             raise ValueError("GigaChat credentials not configured")
 
         self.model = model
+        self.run_control = run_control
         self.ca_bundle = Path(
             ca_bundle_file
             or os.getenv("GIGACHAT_CA_BUNDLE_FILE")
@@ -157,6 +162,8 @@ class GigaChatLLM:
             # Все экземпляры адаптера используют один
             # ограничитель параллельных обращений.
             with GIGACHAT_LIMITER.acquire(timeout) as remaining:
+                if self.run_control is not None:
+                    self.run_control.checkpoint()
 
                 with GigaChat(
                     model=self.model,

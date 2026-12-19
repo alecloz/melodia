@@ -9,6 +9,7 @@ import pytest
 
 from backend.app.agents.concurrency import GIGACHAT_LIMITER
 from backend.app.agents.gigachat_client import GigaChatLLM
+from backend.app.agents.observability import ResearchCancelled, RunControl
 
 
 @pytest.fixture
@@ -24,6 +25,22 @@ def adapter(monkeypatch, tmp_path):
     return GigaChatLLM(
         ca_bundle_file=str(bundle)
     )
+
+
+@patch("backend.app.agents.gigachat_client.GigaChat")
+def test_disconnect_while_waiting_for_shared_limiter(mock_giga, adapter, monkeypatch):
+    control = RunControl(lambda event: None)
+    model = GigaChatLLM(ca_bundle_file=str(adapter.ca_bundle), run_control=control)
+
+    @contextmanager
+    def acquire(timeout):
+        control.cancelled.set()
+        yield timeout
+
+    monkeypatch.setattr(GIGACHAT_LIMITER, "acquire", acquire)
+    with pytest.raises(ResearchCancelled):
+        model.complete(messages=[], tools=[], timeout=2, max_output_tokens=10)
+    mock_giga.assert_not_called()
 
 
 def make_response(

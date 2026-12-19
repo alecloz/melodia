@@ -224,3 +224,27 @@ GigaChat-2, один Live-запуск ENGLAND 1975, 34,00 с. Успешны 5/
 Архитектура сохранена. Старые тесты не ослаблены.
 Покрытие остальных стран и годов требует расширения.
 Согласование TASK-005 остаётся отдельным вопросом.
+
+## TASK-008 · FastAPI Backend Integration · AWAITING_OWNER_APPROVAL
+
+Ветка `feature/008-api`. Подключены health, catalog, research, research/stream, playback и Swagger UI. Оба режима исследования используют один Fixed Workflow на запрос. Agent Trace и Context Inspector доступны в итоговом результате, а SSE передаёт события по мере выполнения.
+
+- Исходная регрессия — 358 тестов. После интеграции — 386 тестов, включая 27 API-тестов и регрессию отмены в очереди GigaChat. `pip check` и `git diff --check` прошли.
+- Проверка Uvicorn на loopback прошла для health, Swagger HTML и OpenAPI, каталога ENGLAND 1975 и кандидата Bandcamp RU 1988.
+- Один Live Smoke Test через `POST /api/research` для ENGLAND 1975 прошёл за 31,563 с. HTTP 200, режим `live`, статусы исследования и проверки `ok`. Успешны пять ролей. Опубликовано шесть тезисов со ссылками, заблокировано ноль. Выбрана `queen-1975`. Выполнено 16 вызовов LLM и пять поисков.
+
+[Команды запуска и ручная проверка](TROUBLESHOOTING.md) · [Схема интеграции](DECISIONS.md).
+
+## TASK-008 - Human Acceptance
+
+Дата: 20.12.2026.
+Статус: APPROVED.
+
+- Полная регрессия Codex: 386 passed.
+- Swagger, каталог и валидация: PASS.
+- Live SSE: PASS.
+- Bandcamp, RUTUBE и YouTube: воспроизведение PASS.
+- Переключение провайдеров: PASS.
+- YouTube проверен с VPN.
+- Кодировка UTF-8: PASS.
+- Владелец согласовал commit, push и merge.

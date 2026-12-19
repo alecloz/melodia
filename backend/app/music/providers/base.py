@@ -1,6 +1,6 @@
 from abc import ABC, abstractmethod
 
-from backend.app.music.models import Track, PlaybackSource
+from backend.app.music.models import Track, PlaybackSource, Provider
 
 
 class MetadataProvider(ABC):
@@ -14,6 +14,8 @@ class MetadataProvider(ABC):
 
 class PlaybackProvider(ABC):
     """Базовый интерфейс поиска источников воспроизведения."""
+
+    provider: Provider | None = None
 
     @abstractmethod
     def search(self, track: Track) -> list[PlaybackSource]:

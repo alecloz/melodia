@@ -1,5 +1,6 @@
 import time
 from collections.abc import Callable
+from threading import Lock
 from typing import TypeVar
 
 from backend.app.music.exceptions import ProviderUnavailableError
@@ -48,31 +49,33 @@ class CircuitBreaker:
         self.recovery_timeout = recovery_timeout
         self.failures = 0
         self.opened_at: float | None = None
+        self._lock = Lock()
 
     def execute(self, operation: Callable[[], T]) -> T:
         """Выполняет операцию, если обращения разрешены."""
 
-        if self.opened_at is not None:
-            elapsed = time.monotonic() - self.opened_at
-
-            if elapsed < self.recovery_timeout:
-                raise ProviderUnavailableError(
-                    "Circuit breaker is open"
-                )
+        with self._lock:
+            if self.opened_at is not None:
+                elapsed = time.monotonic() - self.opened_at
+                if elapsed < self.recovery_timeout:
+                    raise ProviderUnavailableError(
+                        "Circuit breaker is open"
+                    )
 
         try:
             result = operation()
 
         except ProviderUnavailableError:
-            self.failures += 1
-
-            if self.failures >= self.failure_threshold:
-                self.opened_at = time.monotonic()
+            with self._lock:
+                self.failures += 1
+                if self.failures >= self.failure_threshold:
+                    self.opened_at = time.monotonic()
 
             raise
 
         # Успешный запрос восстанавливает нормальное состояние.
-        self.failures = 0
-        self.opened_at = None
+        with self._lock:
+            self.failures = 0
+            self.opened_at = None
 
         return result

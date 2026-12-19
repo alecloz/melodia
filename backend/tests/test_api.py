@@ -1,0 +1,418 @@
+import asyncio
+import json
+from concurrent.futures import ThreadPoolExecutor
+from threading import Event, Lock
+from unittest.mock import Mock
+
+import pytest
+from fastapi.testclient import TestClient
+
+from backend.app.agents.graph import ACTIVE_ROLES
+from backend.app.agents.llm import FakeLLM, LLMReply, ToolCall
+from backend.app.agents.tools import ROLE_TOOLS
+from backend.app.catalog.repository import CatalogRepository
+from backend.app.catalog.seed import seed_catalog
+from backend.app.main import create_app
+from backend.app.music.cache import MusicCache
+from backend.app.music.models import PlaybackSource, Provider
+from backend.app.music.providers.bandcamp import BandcampProvider
+from backend.app.music.providers.rutube import RutubeProvider
+from backend.app.music.providers.youtube import YouTubeProvider
+from backend.app.music.service import MusicService
+
+
+ENGLAND = {"country_key": "ENGLAND", "year": 1975}
+USA = {"country_key": "US", "year": 1982}
+PRIVATE = "PRIVATE_AUTH_HEADER_OR_DRAFT"
+
+
+class UnavailableModel(FakeLLM):
+    def complete(self, *args, **kwargs):
+        raise ConnectionError(PRIVATE)
+
+
+class GatedModel(FakeLLM):
+    def __init__(self, replies, entered, release):
+        super().__init__(replies)
+        self.entered = entered
+        self.release = release
+
+    def complete(self, *args, **kwargs):
+        if self.calls == 0:
+            self.entered.set()
+            assert self.release.wait(8), "Test did not release the fake model"
+        return super().complete(*args, **kwargs)
+
+
+class Models:
+    def __init__(self, repo):
+        self.repo = repo
+        self.started = []
+        self.instances = []
+        self.lock = Lock()
+        self.failed_roles = set()
+        self.blocked_roles = set()
+        self.gates = {}
+
+    def __call__(self, era, role):
+        replies = []
+        if role == "factchecker":
+            with self.lock:
+                self.started.append(era)
+            for subject in ACTIVE_ROLES:
+                items = self.repo.find_evidence(era, subject)
+                if subject in self.failed_roles or not items:
+                    continue
+                blocked = subject in self.blocked_roles
+                replies.append(LLMReply(tool_call=ToolCall("submit_verdict", {
+                    "claim_id": f"{PRIVATE}-{subject}",
+                    "status": "insufficient" if blocked else "supported",
+                    "evidence_ids": [] if blocked else [items[0].evidence_id],
+                    "reason": PRIVATE,
+                })))
+        elif role not in self.failed_roles:
+            items = self.repo.find_evidence(era, role)
+            recordings = self.repo.find_recordings(era) if role == "musicologist" else []
+            result = {
+                "role": role, "status": "ok" if items else "empty",
+                "claims": [{
+                    "role": role, "claim_id": f"{PRIVATE}-{role}",
+                    "text": PRIVATE if role in self.blocked_roles else items[0].fragment,
+                    "evidence_ids": [items[0].evidence_id],
+                }] if items else [],
+                "recording_ids": [recording.recording_id for recording in recordings],
+                "reason_code": None if items else "NO_FINDINGS",
+            }
+            replies = [
+                LLMReply(content=PRIVATE, tool_call=ToolCall(ROLE_TOOLS[role], era.model_dump()), state_id=PRIVATE),
+                LLMReply(content=json.dumps(result)),
+            ]
+        if role in self.failed_roles:
+            model = UnavailableModel([])
+        elif (era.country_key, role) in self.gates:
+            model = GatedModel(replies, *self.gates[era.country_key, role])
+        else:
+            model = FakeLLM(replies)
+        with self.lock:
+            self.instances.append((era.country_key, role, model))
+        return model
+
+
+@pytest.fixture
+def components(tmp_path):
+    repo = CatalogRepository(str(tmp_path / "catalog.db"))
+    seed_catalog(repo)
+    bandcamp = BandcampProvider()
+    bandcamp.search = Mock(wraps=bandcamp.search)
+    rutube = RutubeProvider()
+    youtube = YouTubeProvider(api_key="test-key")
+    for adapter in (rutube, youtube):
+        provider = adapter.provider
+        adapter.search = Mock(side_effect=lambda track, provider=provider: [
+            PlaybackSource(
+                provider=provider, external_id="example", title=f"{track.artist} - {track.title}",
+                embed_url=f"https://{provider}.example/embed/example",
+                source_url=f"https://{provider}.example/watch/example",
+                duration_seconds=300, thumbnail_url=f"https://{provider}.example/image.jpg",
+            )
+        ])
+    music = MusicService(
+        Mock(), [bandcamp, rutube, youtube], MusicCache(str(tmp_path / "music_cache.db")),
+    )
+    return repo, music, Models(repo)
+
+
+@pytest.fixture
+def client(components):
+    repo, music, models = components
+    app = create_app(repository=repo, music_service=music, model_factory=models)
+    with TestClient(app, base_url="http://localhost") as client:
+        yield client
+
+
+def sse_events(response):
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("text/event-stream")
+    events = []
+    for frame in response.text.strip().split("\n\n"):
+        event, data = frame.splitlines()
+        assert event.startswith("event: ") and data.startswith("data: ")
+        events.append((event[7:], json.loads(data[6:])))
+    return events
+
+
+def terminal_events(events):
+    return [event for event in events if event[0] in {"research_finished", "error"}]
+
+
+def test_health_and_swagger_do_not_call_model(client, components):
+    assert client.get("/api/health").json() == {"status": "ok"}
+    assert "Swagger UI" in client.get("/docs").text
+    schema = client.get("/openapi.json").json()
+    assert len(schema["paths"]) == 5
+    stream = schema["paths"]["/api/research/stream"]["post"]["responses"]
+    assert set(stream["200"]["content"]) == {"text/event-stream"}
+    assert "ErrorResponse" in str(stream["422"])
+    assert components[2].started == []
+
+
+def test_research_runs_fixed_workflow_and_publishes_only_verified_claims(client, components):
+    models = components[2]
+    models.blocked_roles.add("economist")
+    response = client.post("/api/research", json=ENGLAND)
+    assert response.status_code == 200
+    result = response.json()
+    assert (result["country_key"], result["year"], result["mode"]) == ("ENGLAND", 1975, "fake")
+    assert result["status"] == "partial"
+    assert result["verification_status"] == "ok"
+    assert {agent["role"] for agent in result["agents"]} == set(ACTIVE_ROLES)
+    assert all(agent["status"] == "ok" for agent in result["agents"])
+    assert result["model_calls"] == 15
+    assert result["tool_calls"] == 5
+    assert result["blocked_claims"] == 1
+    assert result["token_usage"] is None
+    assert [item["recording_id"] for item in result["recordings"]] == ["queen-1975"]
+    assert {claim["role"] for claim in result["published_claims"]} == set(ACTIVE_ROLES) - {"economist"}
+    for claim in result["published_claims"]:
+        citation, = claim["sources"]
+        assert citation["evidence_id"].startswith("queen-1975-E")
+        assert citation["source"]["url"].startswith("https://")
+    assert [event["call_count"] for event in result["agent_trace"]
+            if event["role"] == "factchecker" and event["event"] == "model_finished"] == [1, 2, 3, 4, 5]
+    assert all(event["run_id"] == result["run_id"] for event in result["agent_trace"])
+    music_context, = [item for item in result["context_inspector"] if item["role"] == "musicologist"]
+    assert music_context["selected_recording_ids"] == ["queen-1975"]
+    assert music_context["selected_evidence_ids"] and music_context["size_bytes"] > 0
+    assert music_context["excluded"] == []
+    assert PRIVATE not in response.text
+    for secret in ("payload_json", "functions_state_id", "SYSTEM_PROMPT", "submit_verdict"):
+        assert secret not in response.text
+
+
+@pytest.mark.parametrize("route", ["/api/research", "/api/research/stream"])
+@pytest.mark.parametrize("body", [
+    {"country_key": "UK", "year": 1975},
+    {**ENGLAND, "year": 1959},
+    {**ENGLAND, "year": 2021},
+    {**ENGLAND, "year": "1975"},
+    {**ENGLAND, "year": True},
+    {**ENGLAND, PRIVATE: "custom model"},
+])
+def test_invalid_body_rejected_before_start(client, components, route, body):
+    response = client.post(route, json=body)
+    assert response.status_code == 422
+    assert response.json()["error"]["code"] == "INVALID_REQUEST"
+    assert response.headers["content-type"].startswith("application/json")
+    assert PRIVATE not in response.text
+    assert components[2].started == []
+
+
+@pytest.mark.parametrize("year", [1960, 2020])
+def test_boundary_years_and_empty_era(client, year):
+    response = client.post("/api/research", json={**ENGLAND, "year": year})
+    assert response.status_code == 200
+    result = response.json()
+    assert result["status"] == result["verification_status"] == "empty"
+    assert all(agent["status"] == "empty" for agent in result["agents"])
+    assert result["recordings"] == result["published_claims"] == []
+
+
+def test_partial_agent_failure(client, components):
+    components[2].failed_roles.add("historian")
+    result = client.post("/api/research", json=ENGLAND).json()
+    assert result["status"] == "partial" and result["verification_status"] == "ok"
+    history, = [agent for agent in result["agents"] if agent["role"] == "historian"]
+    assert history["status"] == "error" and history["diagnostic_code"] == "MODEL_ERROR"
+    assert len(result["published_claims"]) == 4
+
+
+def test_unavailable_model_returns_sanitized_503(client, components):
+    components[2].failed_roles.update(ACTIVE_ROLES)
+    response = client.post("/api/research", json=ENGLAND)
+    assert response.status_code == 503
+    assert response.json()["error"]["code"] == "MODEL_UNAVAILABLE"
+    assert PRIVATE not in response.text
+
+
+def test_catalog_filters_by_country_and_year(client):
+    for era, expected in [(ENGLAND, ["queen-1975"]), (USA, ["jackson-1982"]),
+                          ({**USA, "year": 1975}, []), ({**ENGLAND, "year": 1982}, [])]:
+        response = client.get("/api/catalog", params=era)
+        assert response.status_code == 200
+        assert [item["recording_id"] for item in response.json()["recordings"]] == expected
+    assert client.get("/api/catalog", params={**ENGLAND, "year": "1975.0"}).status_code == 422
+    assert client.get("/api/catalog", params={**ENGLAND, PRIVATE: "1"}).status_code == 422
+
+
+def test_playback_priority_exclusions_and_unknown_era(client, components):
+    bandcamp, rutube, youtube = components[1].playback_providers
+    body = {"country_key": "RU", "year": 1988, "recording_id": "kino-1988"}
+    response = client.post("/api/playback", json=body)
+    assert response.status_code == 200
+    result = response.json()
+    source, = result["sources"]
+    assert result["status"] == "candidates_found"
+    assert source["provider"] == "bandcamp" and source["media_type"] == "audio"
+    assert source["embed_url"].startswith("https://bandcamp.com/")
+    assert source["duration_seconds"] == 288
+    rutube.search.assert_not_called()
+    youtube.search.assert_not_called()
+
+    # Start with a cold cache for an excluded provider on a different era.
+    england = {**ENGLAND, "recording_id": "queen-1975", "excluded_providers": ["bandcamp"]}
+    result = client.post("/api/playback", json=england).json()
+    source, = result["sources"]
+    assert source["provider"] == "rutube" and source["media_type"] == "video"
+    assert source["thumbnail_url"] and source["source_url"]
+    bandcamp.search.assert_called_once()
+    youtube.search.assert_not_called()
+
+    result = client.post("/api/playback", json={
+        **england, "excluded_providers": ["bandcamp", "rutube"],
+    }).json()
+    assert result["sources"][0]["provider"] == "youtube"
+    assert rutube.search.call_count == 1 and youtube.search.call_count == 1
+    response = client.post("/api/playback", json={**england, "year": 1976})
+    assert response.status_code == 404
+    assert response.json()["error"]["code"] == "RECORDING_NOT_FOUND"
+    result = client.post("/api/playback", json={
+        **england, "excluded_providers": ["bandcamp", "rutube", "youtube"],
+    }).json()
+    assert result["status"] == "unavailable" and result["sources"] == []
+
+
+def test_sse_sequence_and_single_shared_result(client, components):
+    events = sse_events(client.post("/api/research/stream", json=ENGLAND))
+    names = [name for name, _ in events]
+    assert names[0] == "research_started"
+    assert names[-2:] == ["verification_finished", "research_finished"]
+    assert len(terminal_events(events)) == 1
+    assert names.index("verification_started") > max(i for i, name in enumerate(names) if name == "agent_finished")
+    for role in ACTIVE_ROLES:
+        assert [name for name, data in events if data.get("role") == role] == [
+            "agent_started", "model_started", "model_finished", "tool_started", "tool_finished",
+            "model_started", "model_finished", "agent_finished",
+        ]
+    result = events[-1][1]
+    assert result["status"] == result["verification_status"] == "ok"
+    assert [data for _, data in events[1:-1]] == result["agent_trace"]
+    assert all(data["run_id"] == result["run_id"] for _, data in events)
+    assert len(components[2].started) == 1
+    assert PRIVATE not in json.dumps(events)
+
+
+def test_partial_sse_keeps_completed_agents(client, components):
+    components[2].failed_roles.add("economist")
+    events = sse_events(client.post("/api/research/stream", json=ENGLAND))
+    terminal, = terminal_events(events)
+    assert terminal[0] == "research_finished" and terminal[1]["status"] == "partial"
+    assert any(event == "model_finished" and data["status"] == "error"
+               and data["role"] == "economist" for event, data in events)
+
+
+def test_sse_model_error_has_one_terminal_event(client, components):
+    components[2].failed_roles.update(ACTIVE_ROLES)
+    events = sse_events(client.post("/api/research/stream", json=ENGLAND))
+    assert terminal_events(events) == [events[-1]]
+    event, data = events[-1]
+    assert event == "error" and data["error"]["status"] == 503
+    assert PRIVATE not in json.dumps(events)
+
+
+def test_internal_errors_are_sanitized(client, components, monkeypatch):
+    def fail(*args, **kwargs):
+        raise RuntimeError(PRIVATE)
+
+    monkeypatch.setattr(components[0], "find_recordings", fail)
+    response = client.get("/api/catalog", params=ENGLAND)
+    assert response.status_code == 500 and PRIVATE not in response.text
+
+    # A worker failure happens after the stream opens.
+    monkeypatch.setattr(client.app.state.research, "model_factory", fail)
+    events = sse_events(client.post("/api/research/stream", json=ENGLAND))
+    assert terminal_events(events) == [events[-1]]
+    assert events[-1][0] == "error" and events[-1][1]["error"]["status"] == 500
+    assert PRIVATE not in json.dumps(events)
+
+
+def test_parallel_runs_are_isolated_and_both_endpoints_share_limit(client, components):
+    models = components[2]
+    release = Event()
+    england_started, us_started = Event(), Event()
+    models.gates = {
+        ("ENGLAND", "historian"): (england_started, release),
+        ("US", "historian"): (us_started, release),
+    }
+    with ThreadPoolExecutor(2) as pool:
+        england_request = pool.submit(client.post, "/api/research/stream", json=ENGLAND)
+        us_request = pool.submit(client.post, "/api/research", json=USA)
+        try:
+            assert england_started.wait(5) and us_started.wait(5)
+            assert client.get("/api/health").status_code == 200
+            for path in ("/api/research", "/api/research/stream"):
+                refused = client.post(path, json=ENGLAND)
+                assert refused.status_code == 429
+                assert refused.json()["error"]["code"] == "RESEARCH_LIMIT"
+        finally:
+            release.set()
+        england = sse_events(england_request.result())[-1][1]
+        us = us_request.result().json()
+    assert england["run_id"] != us["run_id"]
+    assert len(models.started) == 2
+    for result, recording in [(england, "queen-1975"), (us, "jackson-1982")]:
+        assert [item["recording_id"] for item in result["recordings"]] == [recording]
+        assert all(event["run_id"] == result["run_id"] for event in result["agent_trace"])
+        assert all(context["country_key"] == result["country_key"] for context in result["context_inspector"])
+        assert all(item["evidence_id"].startswith(recording)
+                   for claim in result["published_claims"] for item in claim["sources"])
+
+
+def test_sse_disconnect_keeps_slot_until_inflight_calls_return(components):
+    repo, music, models = components
+    release = Event()
+    entered = [Event() for _ in ACTIVE_ROLES]
+    models.gates = {("ENGLAND", role): (event, release) for role, event in zip(ACTIVE_ROLES, entered)}
+    app = create_app(repository=repo, music_service=music, model_factory=models, max_researches=1)
+
+    async def scenario():
+        body = json.dumps(ENGLAND).encode()
+        scope = {
+            "type": "http", "asgi": {"version": "3.0", "spec_version": "2.4"},
+            "http_version": "1.1", "method": "POST", "scheme": "http",
+            "path": "/api/research/stream", "query_string": b"", "root_path": "",
+            "headers": [(b"host", b"localhost"), (b"content-type", b"application/json")],
+        }
+        incoming = asyncio.Queue()
+        incoming.put_nowait({"type": "http.request", "body": body})
+        sent = []
+
+        async def send(message):
+            sent.append(message)
+
+        async with app.router.lifespan_context(app):
+            task = asyncio.create_task(app(scope, incoming.get, send))
+            try:
+                assert all(await asyncio.gather(*(asyncio.to_thread(event.wait, 5) for event in entered)))
+                assert any(b"event: model_started" in message.get("body", b"") for message in sent)
+                incoming.put_nowait({"type": "http.disconnect"})
+                await asyncio.wait_for(task, 2)
+                assert app.state.research.start(ENGLAND).error.status == 429
+            finally:
+                release.set()
+            # Shutdown waits for the executor so the call counts below include any accidental follow-up.
+
+        assert all(b"event: research_finished" not in msg.get("body", b"") for msg in sent)
+
+    asyncio.run(scenario())
+    assert len(models.instances) == 6
+    assert all(model.calls == (0 if role == "factchecker" else 1)
+               for _, role, model in models.instances)
+
+
+def test_cors_is_local_and_rebinding_host_is_denied(client):
+    headers = {"Access-Control-Request-Method": "POST", "Origin": "http://localhost:5173"}
+    allowed = client.options("/api/research", headers=headers)
+    assert allowed.headers["access-control-allow-origin"] == "http://localhost:5173"
+    denied = client.options("/api/research", headers={**headers, "Origin": "https://external.example"})
+    assert "access-control-allow-origin" not in denied.headers
+    assert client.get("/api/health", headers={"Host": "external.example"}).status_code == 400

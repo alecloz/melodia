@@ -40,3 +40,33 @@
 Повторная Live-проверка: PASS.
 
 BUG-001 и BUG-003 существовали до TASK-007.7.
+
+## TASK-008 · Локальный FastAPI
+
+Из корня проекта в PowerShell
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe -m uvicorn backend.app.main:app --host 127.0.0.1 --port 8000
+```
+
+В [Swagger UI](http://127.0.0.1:8000/docs) откройте нужную ручку и выберите **Try it out**, затем **Execute**. Спецификация доступна по [OpenAPI](http://127.0.0.1:8000/openapi.json). Браузеру нужен доступ к CDN ресурсов Swagger UI.
+
+1. Вызовите `GET /api/health` и проверьте `200` и `{"status":"ok"}`.
+2. Для `GET /api/catalog` задайте `country_key=ENGLAND`, `year=1975` и проверьте `queen-1975`. Для 1960 ожидается пустой список.
+3. В `POST /api/research` отправьте `{"country_key":"ENGLAND","year":1975}`. Проверьте пять ролей, результат фактчекинга, ссылки у опубликованных тезисов и единый ID запуска в трассе. `country_key=UK` или `year=1959` должны дать `422`.
+4. Для `POST /api/research/stream` используйте то же тело. Swagger может показать поток целиком после завершения. Чтобы видеть поступление событий и проверить обрыв через **Ctrl+C**, запустите в отдельном PowerShell команду ниже. При открытом соединении последнее событие — `research_finished` с результатом или `error` со структурированной ошибкой.
+5. В `POST /api/playback` отправьте `{"country_key":"RU","year":1988,"recording_id":"kino-1988","excluded_providers":[]}`. Проверьте кандидата Bandcamp, затем передайте `["bandcamp"]` для перехода к поиску RUTUBE и YouTube. Откройте видимый плеер провайдера для проверки. При отсутствии подходящего источника вернётся `unavailable`. Другой год для того же ID должен дать `404`.
+
+```powershell
+'{"country_key":"ENGLAND","year":1975}' | curl.exe --no-buffer --json '@-' http://127.0.0.1:8000/api/research/stream
+```
+
+| Симптом | Что проверить |
+|---|---|
+| `429 RESEARCH_LIMIT` | Дождитесь освобождения одного из двух слотов. После обрыва SSE текущий синхронный вызов может продолжаться до ответа или тайм-аута. |
+| `503 MODEL_UNAVAILABLE` | Проверьте наличие настройки GigaChat и CA bundle без вывода секретов. При настроенном доступе проверьте сетевую доступность провайдера. В открытом SSE этот статус приходит в теле завершающего события `error`. |
+| `partial` или `empty` | Сверьте статусы ролей, `verification_status`, `blocked_claims` и каталог для выбранной эпохи. |
+| `unavailable` при playback | Сверьте исключения, ключ YouTube и доступность нужного провайдера. Кэшируются только успешные непустые результаты. |
+
+Обрыв SSE проверяется по сообщению `http.disconnect` и закрытию соединения при отправке. [Контракт ASGI](https://asgi.readthedocs.io/en/latest/specs/www.html).
