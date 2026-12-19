@@ -141,6 +141,7 @@ def build_graph(repository, verdicts=None):
         )
 
     return ResearchOrchestrator(
+        active_roles=("musicologist", "historian"),
         context_builder=ContextBuilder(repository),
         llm_factory=research_llm,
         factchecker=checker,

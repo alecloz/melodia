@@ -1,10 +1,11 @@
 from dataclasses import dataclass, field
-from typing import Annotated, Callable, TypedDict
+from time import monotonic
+from typing import Annotated, Callable, Literal, TypedDict
 
 from langgraph.graph import StateGraph, START, END
 
 from backend.app.agents.context import ContextBuilder
-from backend.app.agents.contracts import Claim, EraRequest, Role
+from backend.app.agents.contracts import Claim, EraRequest, Role, RoleResult, Verdict
 from backend.app.agents.factchecker import (
     FactChecker,
     VerificationResult,
@@ -17,9 +18,12 @@ from backend.app.agents.runtime import (
 from backend.app.agents.tools import ToolRegistry
 
 
-ACTIVE_ROLES = (
+ACTIVE_ROLES: tuple[Role, ...] = (
     "musicologist",
     "historian",
+    "cultural_expert",
+    "economist",
+    "political_scientist",
 )
 
 
@@ -40,25 +44,57 @@ def merge_executions(
     return merged
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, init=False)
 class CheckedClaim:
-    """Связывает исходное утверждение с его проверкой."""
+    """Неизменяемый снимок тезиса и результата его проверки."""
 
-    claim: Claim
-    verification: VerificationResult
+    _claim_json: str
+    _verdict_json: str
+    _status: Literal["ok", "skipped", "timeout", "invalid", "error"]
+    _reason_code: str | None
+    _model_calls: int
+    _context_size_bytes: int
+
+    def __init__(
+        self,
+        claim: Claim,
+        verification: VerificationResult,
+    ):
+        # Храним неизменяемые значения, а наружу возвращаем копии.
+        # frozen=True сам по себе не защищает вложенные модели и списки.
+        object.__setattr__(self, "_claim_json", claim.model_dump_json())
+        object.__setattr__(self, "_verdict_json", verification.verdict.model_dump_json())
+        object.__setattr__(self, "_status", verification.status)
+        object.__setattr__(self, "_reason_code", verification.reason_code)
+        object.__setattr__(self, "_model_calls", verification.model_calls)
+        object.__setattr__(self, "_context_size_bytes", verification.context_size_bytes)
+
+    @property
+    def claim(self) -> Claim:
+        return Claim.model_validate_json(self._claim_json)
+
+    @property
+    def verification(self) -> VerificationResult:
+        return VerificationResult(
+            verdict=Verdict.model_validate_json(self._verdict_json),
+            status=self._status,
+            reason_code=self._reason_code,
+            model_calls=self._model_calls,
+            context_size_bytes=self._context_size_bytes,
+        )
 
     @property
     def publishable(self) -> bool:
-        verdict = self.verification.verdict
+        claim = self.claim
+        verification = self.verification
+        verdict = verification.verdict
 
         return (
-            self.verification.status == "ok"
+            verification.status == "ok"
             and verdict.status == "supported"
-            and verdict.claim_id == self.claim.claim_id
+            and verdict.claim_id == claim.claim_id
             and bool(verdict.evidence_ids)
-            and set(verdict.evidence_ids).issubset(
-                self.claim.evidence_ids
-            )
+            and set(verdict.evidence_ids).issubset(claim.evidence_ids)
         )
 
 
@@ -146,7 +182,17 @@ class ResearchOrchestrator:
         llm_factory: Callable[[Role], LLMClient],
         timeout: float = 60,
         factchecker: FactChecker | None = None,
+        *,
+        active_roles: tuple[Role, ...] = ACTIVE_ROLES,
     ):
+        self.active_roles = tuple(active_roles)
+        if (
+            not self.active_roles
+            or len(set(self.active_roles)) != len(self.active_roles)
+            or not set(self.active_roles).issubset(ACTIVE_ROLES)
+        ):
+            raise ValueError("Expected distinct supported research roles")
+
         self.context_builder = context_builder
         self.llm_factory = llm_factory
         self.timeout = timeout
@@ -154,7 +200,7 @@ class ResearchOrchestrator:
 
         builder = StateGraph(ResearchState)
 
-        for role in ACTIVE_ROLES:
+        for role in self.active_roles:
             builder.add_node(
                 role,
                 self._create_role_node(role),
@@ -168,7 +214,7 @@ class ResearchOrchestrator:
         )
 
         builder.add_edge(
-            list(ACTIVE_ROLES),
+            list(self.active_roles),
             "collect",
         )
 
@@ -191,12 +237,32 @@ class ResearchOrchestrator:
                 role=role,
             )
 
-            harness = AgentHarness(
-                llm=self.llm_factory(role),
-                timeout=self.timeout,
-            )
-
-            execution = harness.run(registry)
+            started = monotonic()
+            try:
+                llm = self.llm_factory(role)
+            except Exception as error:
+                # No model exists yet. Keep this failure local to its branch.
+                timed_out = isinstance(error, TimeoutError)
+                result = RoleResult(
+                    role=role,
+                    status="timeout" if timed_out else "error",
+                    reason_code="MODEL_INIT_TIMEOUT" if timed_out else "MODEL_INIT_ERROR",
+                )
+                execution = AgentExecution(
+                    result=result,
+                    trace=({
+                        "event": "agent_finished",
+                        "mode": "uninitialized",
+                        "role": role,
+                        "elapsed_ms": round((monotonic() - started) * 1000),
+                        "status": result.status,
+                        "reason": result.reason_code,
+                    },),
+                    model_calls=0,
+                    tool_calls=0,
+                )
+            else:
+                execution = AgentHarness(llm=llm, timeout=self.timeout).run(registry)
 
             return {
                 "executions": {
@@ -206,11 +272,10 @@ class ResearchOrchestrator:
 
         return run_role
 
-    @staticmethod
-    def _collect(state: ResearchState):
+    def _collect(self, state: ResearchState):
         executions = state["executions"]
 
-        if set(executions) != set(ACTIVE_ROLES):
+        if set(executions) != set(self.active_roles):
             raise RuntimeError("Incomplete graph execution")
 
         statuses = [
@@ -243,13 +308,14 @@ class ResearchOrchestrator:
 
         checked = []
 
-        for role in ACTIVE_ROLES:
+        for role in self.active_roles:
             result = state["executions"][role].result
 
             if result.status != "ok":
                 continue
 
-            for claim in result.claims:
+            for draft in result.claims:
+                claim = draft.model_copy(deep=True)
                 verification = self.factchecker.check(
                     state["request"],
                     claim,
@@ -292,13 +358,13 @@ class ResearchOrchestrator:
                 "executions": {},
             },
             config={
-                "max_concurrency": 2,
+                "max_concurrency": len(self.active_roles),
             },
         )
 
         executions = {
             role: state["executions"][role]
-            for role in ACTIVE_ROLES
+            for role in self.active_roles
         }
 
         return ResearchResult(

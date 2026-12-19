@@ -2,13 +2,14 @@
 
 Дата: 19.12.2026.
 Ветка: feature/007-agent-foundation.
-Статус: IMPLEMENTED / PARTIALLY VALIDATED.
+TASK-007.7 · AWAITING_HUMAN_REVIEW. [Отчёт, воспроизведение и источники](reviews/TASK-007.7_REPORT.md).
 
 ## Реализованные компоненты
 
 - Оркестратор LangGraph.
 - Агент-музыковед.
 - Агент-историк.
+- Культуролог, экономист и политолог.
 - Агент-фактчекер.
 - GigaChat Live LLM.
 - FakeLLM.
@@ -25,21 +26,29 @@
 
 ```mermaid
 flowchart TD
-    A[Country and Year] --> O[LangGraph]
-    O --> M[Musicologist]
-    O --> H[Historian]
-    M --> C[Fan-in]
-    H --> C
-    C --> F[Fact Checker]
-    E[(SQLite Evidence)] --> F
-    F --> G[Publication Gate]
-    G -->|Supported| P[Published Claims]
-    G -->|Other verdict or failure| B[Blocked Claims]
-    M -.-> L[Shared Request Limiter]
-    H -.-> L
-    F -.-> L
-    L --> API[GigaChat API]
+    A["EraRequest · страна и год"] --> O["LangGraph · Fan-out"]
+    O --> M["Музыковед · search_catalog"]
+    O --> H["Историк · search_history"]
+    O --> C["Культуролог · search_culture"]
+    O --> E["Экономист · search_economy"]
+    O --> P["Политолог · search_politics"]
+    M & H & C & E & P --> J["collect · Fan-in по ролям"]
+    M & H & C & E & P -.-> R["В каждой ветви свой Harness и ToolRegistry"]
+    R --> B["ContextBuilder · страна, год, роль"]
+    B --> D[("SQLite")]
+    J --> F["verify · FactChecker по каждому тезису"]
+    F --> D
+    R & F -.-> L["Live · общий лимит 1"]
+    L --> API["GigaChat с TLS"]
+    F --> G{"Publication Gate"}
+    G -->|supported и валидные ссылки| Y["published_claims"]
+    G -->|остальные| N["Без публикации"]
+    Y & N --> Z["ResearchResult · статусы и трассы"]
 ```
+
+Состав фиксируется при сборке графа. По умолчанию запускаются все пять ролей. Параметр `active_roles` сохраняет старые тестовые конфигурации. Каждая ветвь получает только свой системный запрос, EraRequest и схему одного поиска. ContextBuilder собирает материалы при вызове инструмента. Без подключённого FactChecker статус проверки `not_run`, публикация пуста.
+
+Для ENGLAND 1975 в seed добавлены фильм Tommy (BFI), британский RPI (ONS) и результат референдума в Англии (Commons Library). ID записей доступны только музыковеду. При отсутствии материалов допустим `empty`, при ошибке создания модели сохраняются результаты остальных ветвей.
 
 ## Агентные паттерны
 
@@ -62,7 +71,13 @@ flowchart TD
 - Graceful Degradation: сохранение результатов успешных ветвей при частичном отказе.
 - Request Limiter: контроль одновременных запросов к провайдеру.
 
-## Результаты тестирования
+## TASK-007.7 · Пять ветвей
+
+19.12.2026 · 351 passed in 23.99s, pip check без конфликтов. Один Live-запуск GigaChat-2 на ENGLAND 1975 занял 34,00 с. Все пять ветвей и проверка завершились с `ok`. 10 обращений к модели для исследования, 6 для проверки, 5 поисков. Проверено и опубликовано 6 из 6 тезисов. Отрицательные исходы Publication Gate проверены отдельно через FakeLLM.
+
+Из корня проекта командой `.\.venv\Scripts\python.exe -m backend.live_research` можно повторить платный сетевой прогон во временной SQLite. Для обновления локального каталога используйте `.\.venv\Scripts\python.exe -m backend.app.catalog.seed`.
+
+## Архив результатов до TASK-007.7 · Две ветви
 
 | Проверка | Результат |
 |---|---|
@@ -72,7 +87,7 @@ flowchart TD
 | Live Fact Checker Evaluation | 3/3 PASS |
 | Live Pipeline | 10/10 PASS |
 
-## Live Pipeline: England, 1975
+### Live Pipeline: England, 1975
 
 - Research status: ok.
 - Verification status: ok.
@@ -116,7 +131,7 @@ flowchart TD
 
 ## Ограничения
 
-- Полноценная агентная архитектура ещё не завершена.
+- Полный граф проверен в Live на одной паре страны и года.
 - Каталог содержит ограниченный набор материалов.
 - Фактчекер проверяет соответствие сохранённым свидетельствам.
 - Независимая достоверность самих источников не гарантируется.
@@ -128,7 +143,6 @@ flowchart TD
 - Устойчивость фактчекера к Prompt Injection требует дополнительных проверок.
 - Публичный API должен возвращать опубликованные, а не черновые утверждения.
 
-## Следующая итерация
+## Приёмка
 
-Последовательное подключение культуролога, экономиста и политолога.
-Проверка каждой новой роли в Fake и Live режимах.
+Работа остановлена на Human Review Gate до независимой проверки и решения владельца.

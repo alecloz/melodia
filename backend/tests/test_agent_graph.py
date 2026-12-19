@@ -88,6 +88,7 @@ def make_replies(role):
 
 def test_both_agents_successful(builder, era):
     orchestrator = ResearchOrchestrator(
+        active_roles=("musicologist", "historian"),
         context_builder=builder,
         llm_factory=lambda role: FakeLLM(
             make_replies(role)
@@ -116,6 +117,7 @@ def test_partial_failure(builder, era):
         return FakeLLM(make_replies(role))
 
     orchestrator = ResearchOrchestrator(
+        active_roles=("musicologist", "historian"),
         context_builder=builder,
         llm_factory=factory,
     )
@@ -154,6 +156,7 @@ def test_agents_really_run_in_parallel(builder, era):
             return super().complete(*args, **kwargs)
 
     orchestrator = ResearchOrchestrator(
+        active_roles=("musicologist", "historian"),
         context_builder=builder,
         llm_factory=lambda role: ParallelFakeLLM(
             make_replies(role)
@@ -168,6 +171,7 @@ def test_agents_really_run_in_parallel(builder, era):
 
 def test_roles_remain_isolated(builder, era):
     orchestrator = ResearchOrchestrator(
+        active_roles=("musicologist", "historian"),
         context_builder=builder,
         llm_factory=lambda role: FakeLLM(
             make_replies(role)
@@ -192,6 +196,7 @@ def test_roles_remain_isolated(builder, era):
 
 def test_all_agents_failed(builder, era):
     orchestrator = ResearchOrchestrator(
+        active_roles=("musicologist", "historian"),
         context_builder=builder,
         llm_factory=lambda role: FakeLLM([]),
     )

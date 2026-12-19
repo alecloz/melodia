@@ -43,6 +43,30 @@ SEED_DATA = [
                 "референдум о членстве в Европейском сообществе. "
                 "За сохранение членства проголосовали 67,2 процента.",
             ),
+            (
+                "cultural_expert",
+                "British Film Institute — 10 great British films of 1975",
+                "https://www.bfi.org.uk/lists/10-great-british-films-1975",
+                "В британском кино в 1975 году вышел фильм Кена Расселла "
+                "«Томми» (Tommy), экранизация рок-оперы группы The Who.",
+            ),
+            (
+                "economist",
+                "Office for National Statistics — RPI All Items: Percentage "
+                "change over 12 months (CZBH)",
+                "https://www.ons.gov.uk/economy/inflationandpriceindices/timeseries/czbh",
+                "В Великобритании годовой рост индекса розничных цен "
+                "(RPI, все категории) за 1975 год составил 24,2%.",
+            ),
+            (
+                "political_scientist",
+                "House of Commons Library — UK Election Statistics: 1918-2023, "
+                "Table 31 (Referendum on membership of the European Community)",
+                "https://researchbriefings.files.parliament.uk/documents/CBP-7529/CBP-7529.pdf#page=99",
+                "На референдуме 5 июня 1975 года в Англии 68,7% голосов "
+                "было подано за сохранение членства Великобритании "
+                "в Европейском сообществе.",
+            ),
         ],
     ),
     (

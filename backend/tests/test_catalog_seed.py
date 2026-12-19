@@ -1,4 +1,7 @@
+from collections import Counter
+
 from backend.app.agents.contracts import EraRequest
+from backend.app.agents.tools import ROLE_TOOLS
 from backend.app.catalog.repository import CatalogRepository
 from backend.app.catalog.seed import SEED_DATA, seed_catalog
 
@@ -37,12 +40,13 @@ def test_seed_is_idempotent(tmp_path):
 
         assert len(repository.find_recordings(request)) == 1
 
-        evidence_count = (
-            len(repository.find_evidence(request, "historian"))
-            + len(repository.find_evidence(request, "musicologist"))
-        )
-
-        assert evidence_count == len(materials)
+        expected = Counter(material[0] for material in materials)
+        actual = {
+            role: len(repository.find_evidence(request, role))
+            for role in ROLE_TOOLS
+        }
+        assert sum(actual.values()) == len(materials)
+        assert all(count == expected[role] for role, count in actual.items())
 
 
 def test_seed_does_not_invent_missing_years(tmp_path):
