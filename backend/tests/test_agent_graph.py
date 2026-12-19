@@ -1,0 +1,214 @@
+from threading import Barrier
+
+import pytest
+
+from backend.app.agents.context import ContextBuilder
+from backend.app.agents.contracts import (
+    EraRequest,
+    Claim,
+    RoleResult,
+)
+
+from backend.app.agents.graph import (
+    ResearchOrchestrator,
+    merge_executions,
+)
+
+from backend.app.agents.llm import (
+    FakeLLM,
+    LLMReply,
+    ToolCall,
+)
+
+from backend.app.agents.tools import ROLE_TOOLS
+from backend.app.catalog.repository import CatalogRepository
+from backend.app.catalog.seed import seed_catalog
+
+
+@pytest.fixture
+def builder(tmp_path):
+    repository = CatalogRepository(
+        str(tmp_path / "catalog.db")
+    )
+
+    seed_catalog(repository)
+
+    return ContextBuilder(repository)
+
+
+@pytest.fixture
+def era():
+    return EraRequest(
+        country_key="ENGLAND",
+        year=1975,
+    )
+
+
+def make_replies(role):
+
+    evidence_id = (
+        "queen-1975-E1"
+        if role == "musicologist"
+        else "queen-1975-E3"
+    )
+
+    result = RoleResult(
+        role=role,
+        status="ok",
+        claims=[
+            Claim(
+                claim_id=f"claim-{role}",
+                role=role,
+                text="Synthetic test claim",
+                evidence_ids=[evidence_id],
+            )
+        ],
+        recording_ids=(
+            ["queen-1975"]
+            if role == "musicologist"
+            else []
+        ),
+    )
+
+    return [
+        LLMReply(
+            tool_call=ToolCall(
+                name=ROLE_TOOLS[role],
+                arguments={
+                    "country_key": "ENGLAND",
+                    "year": 1975,
+                },
+            )
+        ),
+        LLMReply(
+            content=result.model_dump_json()
+        ),
+    ]
+
+
+def test_both_agents_successful(builder, era):
+    orchestrator = ResearchOrchestrator(
+        context_builder=builder,
+        llm_factory=lambda role: FakeLLM(
+            make_replies(role)
+        ),
+    )
+
+    result = orchestrator.run(era)
+
+    assert result.status == "ok"
+
+    assert set(result.executions) == {
+        "musicologist",
+        "historian",
+    }
+
+    assert result.model_calls == 4
+    assert result.tool_calls == 2
+
+
+def test_partial_failure(builder, era):
+
+    def factory(role):
+        if role == "historian":
+            return FakeLLM([])
+
+        return FakeLLM(make_replies(role))
+
+    orchestrator = ResearchOrchestrator(
+        context_builder=builder,
+        llm_factory=factory,
+    )
+
+    result = orchestrator.run(era)
+
+    assert result.status == "partial"
+
+    assert (
+        result.executions["musicologist"].result.status
+        == "ok"
+    )
+
+    assert (
+        result.executions["historian"].result.reason_code
+        == "MODEL_ERROR"
+    )
+
+    assert (
+        result.executions["musicologist"].result.recording_ids
+        == ["queen-1975"]
+    )
+
+
+def test_agents_really_run_in_parallel(builder, era):
+
+    barrier = Barrier(2, timeout=5)
+
+    class ParallelFakeLLM(FakeLLM):
+
+        def complete(self, *args, **kwargs):
+
+            if self.calls == 0:
+                barrier.wait()
+
+            return super().complete(*args, **kwargs)
+
+    orchestrator = ResearchOrchestrator(
+        context_builder=builder,
+        llm_factory=lambda role: ParallelFakeLLM(
+            make_replies(role)
+        ),
+    )
+
+    result = orchestrator.run(era)
+
+    assert result.status == "ok"
+    assert result.model_calls == 4
+
+
+def test_roles_remain_isolated(builder, era):
+    orchestrator = ResearchOrchestrator(
+        context_builder=builder,
+        llm_factory=lambda role: FakeLLM(
+            make_replies(role)
+        ),
+    )
+
+    result = orchestrator.run(era)
+
+    music = result.executions["musicologist"].result
+    history = result.executions["historian"].result
+
+    assert music.claims[0].evidence_ids == [
+        "queen-1975-E1"
+    ]
+
+    assert history.claims[0].evidence_ids == [
+        "queen-1975-E3"
+    ]
+
+    assert history.recording_ids == []
+
+
+def test_all_agents_failed(builder, era):
+    orchestrator = ResearchOrchestrator(
+        context_builder=builder,
+        llm_factory=lambda role: FakeLLM([]),
+    )
+
+    result = orchestrator.run(era)
+
+    assert result.status == "failed"
+
+    assert all(
+        execution.result.status == "error"
+        for execution in result.executions.values()
+    )
+
+
+def test_conflicting_results():
+    with pytest.raises(ValueError):
+        merge_executions(
+            {"musicologist": "first"},
+            {"musicologist": "second"},
+        )

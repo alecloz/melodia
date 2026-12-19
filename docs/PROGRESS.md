@@ -179,3 +179,16 @@ API-ключи не должны попадать в репозиторий, л�
 ### Следующий этап
 
 AI Agents, Context Engineering, Agent Harness, LangGraph.
+
+## TASK-007 · Agent Foundation
+
+Статус — IMPLEMENTED / PARTIALLY VALIDATED.
+
+Реализованы оркестратор, музыковед, историк, фактчекер,
+Agent Harness, Context Engineering и Publication Gate.
+
+Регрессия: 288/288 PASS.
+Live Evaluation: 3/3 PASS.
+Live Pipeline: 10/10 PASS.
+
+[Подробный отчёт и архитектура](AGENT_FOUNDATION.md).
