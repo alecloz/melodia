@@ -79,12 +79,16 @@ class MusicService:
     def _select_sources(
         track: Track,
         sources: list[PlaybackSource],
+        excluded_providers: set[Provider] | None = None,
     ) -> list[PlaybackSource]:
         """Фильтрует и ранжирует музыкальные записи."""
 
+        excluded = excluded_providers or set()
+
         relevant = [
             source for source in sources
-            if score_source(track, source)
+            if source.provider not in excluded
+            and score_source(track, source)
             >= MIN_RELEVANCE_SCORE
         ]
 
@@ -143,8 +147,11 @@ class MusicService:
     def search_playback(
         self,
         track: Track,
+        excluded_providers: set[Provider] | None = None,
     ) -> list[PlaybackSource]:
         """Поиск с кэшем, ранжированием и fallback."""
+
+        excluded = excluded_providers or set()
 
         for provider, breaker in zip(
             self.playback_providers,
@@ -175,11 +182,19 @@ class MusicService:
                     ]
 
                     selected = self._select_sources(
-                        track, sources
+                        track, sources, excluded
                     )
 
                     if selected:
                         return selected
+
+                    # Не повторяем поиск, если все
+                    # закэшированные источники исключены.
+                    if sources and all(
+                        source.provider in excluded
+                        for source in sources
+                    ):
+                        continue
 
                 except (TypeError, ValueError, KeyError):
                     logger.warning("Invalid cached playback")
@@ -192,12 +207,20 @@ class MusicService:
                     )
                 )
 
-                selected = self._select_sources(
+                # Кэшируем релевантные результаты независимо
+                # от исключений конкретного пользователя.
+                relevant = self._select_sources(
                     track, sources
                 )
 
-                if selected:
+                if relevant:
                     self._cache_set(key, sources)
+
+                selected = self._select_sources(
+                    track, sources, excluded
+                )
+
+                if selected:
                     return selected
 
             except MusicProviderError as error:
