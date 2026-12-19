@@ -22,6 +22,8 @@ class YouTubeProvider(PlaybackProvider):
 
     BASE_URL = "https://www.googleapis.com/youtube/v3/search"
 
+    provider = Provider.YOUTUBE
+
     def __init__(
         self,
         api_key: str | None = None,

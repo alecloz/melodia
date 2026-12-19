@@ -7,6 +7,7 @@ from pydantic import ValidationError
 
 from backend.app.agents.contracts import RoleResult
 from backend.app.agents.llm import LLMClient
+from backend.app.agents.observability import ResearchCancelled, RunControl
 from backend.app.agents.tools import (
     ToolRegistry,
     ToolCallError,
@@ -68,7 +69,10 @@ class AgentHarness:
         self.timeout = timeout
         self.max_output_tokens = max_output_tokens
 
-    def run(self, registry: ToolRegistry) -> AgentExecution:
+    def run(
+        self, registry: ToolRegistry, *, control: RunControl | None = None,
+        publish_start: bool = True,
+    ) -> AgentExecution:
 
         trace = []
         model_calls = 0
@@ -79,7 +83,7 @@ class AgentHarness:
         started_at = time.monotonic()
 
         def event(name, **details):
-            trace.append({
+            entry = {
                 "event": name,
                 "mode": self.llm.mode,
                 "role": registry.role,
@@ -87,13 +91,17 @@ class AgentHarness:
                     (time.monotonic() - started_at) * 1000
                 ),
                 **details,
-            })
+            }
+            trace.append(entry)
+            if control is not None and (name != "agent_started" or publish_start):
+                control.publish(entry)
 
         def finish(result):
             event(
                 "agent_finished",
                 status=result.status,
                 reason=result.reason_code,
+                call=model_calls + tool_calls,
             )
 
             return AgentExecution(
@@ -148,6 +156,8 @@ class AgentHarness:
         event("agent_started")
 
         while model_calls < self.max_model_calls:
+            if control is not None:
+                control.checkpoint()
 
             if expired():
                 return fail("timeout", "TIME_LIMIT")
@@ -168,16 +178,21 @@ class AgentHarness:
                     max_output_tokens=self.max_output_tokens,
                 )
 
+            except ResearchCancelled:
+                raise
             except TimeoutError:
+                event("model_finished", call=model_calls, status="timeout", reason="MODEL_TIMEOUT")
                 return fail("timeout", "MODEL_TIMEOUT")
 
             except Exception:
+                event("model_finished", call=model_calls, status="error", reason="MODEL_ERROR")
                 return fail("error", "MODEL_ERROR")
 
+            event("model_finished", call=model_calls, status="ok")
+            if control is not None:
+                control.checkpoint()
             if expired():
                 return fail("timeout", "TIME_LIMIT")
-
-            event("model_finished", call=model_calls)
 
             if reply.tool_call is not None:
 
@@ -187,7 +202,8 @@ class AgentHarness:
                 tool_calls += 1
                 call = reply.tool_call
 
-                event("tool_started", call=tool_calls)
+                tool = registry.allowed_tool if call.name == registry.allowed_tool else None
+                event("tool_started", call=tool_calls, tool=tool)
 
                 try:
                     snapshot = registry.invoke(
@@ -202,10 +218,19 @@ class AgentHarness:
                         else "denied"
                     )
 
+                    event("tool_finished", call=tool_calls, tool=tool, status=status, reason=error.code)
                     return fail(status, error.code)
 
                 except Exception:
+                    event("tool_finished", call=tool_calls, tool=tool, status="error", reason="TOOL_ERROR")
                     return fail("error", "TOOL_ERROR")
+
+                event(
+                    "tool_finished", call=tool_calls, tool=tool, status="ok",
+                    context=snapshot.trace_summary(),
+                )
+                if control is not None:
+                    control.checkpoint()
 
                 if expired():
                     return fail("timeout", "TIME_LIMIT")
@@ -239,12 +264,6 @@ class AgentHarness:
                     "name": call.name,
                     "content": snapshot.payload_json,
                 })
-
-                event(
-                    "tool_finished",
-                    tool=registry.allowed_tool,
-                    context=snapshot.trace_summary(),
-                )
 
                 continue
 

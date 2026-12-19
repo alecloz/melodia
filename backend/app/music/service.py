@@ -158,6 +158,9 @@ class MusicService:
             self.playback_breakers,
             strict=True,
         ):
+            if getattr(provider, "provider", None) in excluded:
+                continue
+
             key = self._cache_key(
                 "playback",
                 type(provider).__name__,

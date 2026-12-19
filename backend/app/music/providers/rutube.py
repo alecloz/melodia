@@ -20,6 +20,8 @@ class RutubeProvider(PlaybackProvider):
 
     BASE_URL = "https://rutube.ru/api/search/video/"
 
+    provider = Provider.RUTUBE
+
     def __init__(self, timeout: float = 5.0):
         self.timeout = timeout
 

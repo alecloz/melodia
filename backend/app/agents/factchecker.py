@@ -1,6 +1,7 @@
 import json
 
 from dataclasses import dataclass
+from time import monotonic
 from typing import Literal
 
 from backend.app.agents.contracts import (
@@ -9,6 +10,7 @@ from backend.app.agents.contracts import (
     Verdict,
 )
 from backend.app.agents.llm import LLMClient
+from backend.app.agents.observability import ResearchCancelled, RunControl
 from backend.app.catalog.repository import CatalogRepository
 
 
@@ -150,10 +152,14 @@ class FactChecker:
         self,
         request: EraRequest,
         claim: Claim,
+        *,
+        control: RunControl | None = None,
+        call_number: int = 1,
     ) -> VerificationResult:
         """Повторно получает материалы и проверяет тезис."""
 
         cited_ids = set(claim.evidence_ids)
+        excluded = []
 
         try:
             materials = self.repository.find_evidence(
@@ -170,6 +176,7 @@ class FactChecker:
                     or evidence.year != request.year
                     or evidence.role != claim.role
                 ):
+                    excluded.append({"id": evidence.evidence_id, "reason": "scope_mismatch"})
                     continue
 
                 source = self.repository.get_source(
@@ -177,6 +184,7 @@ class FactChecker:
                 )
 
                 if source is None:
+                    excluded.append({"id": evidence.evidence_id, "reason": "missing_source"})
                     continue
 
                 available[evidence.evidence_id] = (
@@ -243,6 +251,26 @@ class FactChecker:
             },
         ]
 
+        started = monotonic()
+
+        def event(name, **details):
+            if control is not None:
+                control.publish({
+                    "event": name,
+                    "role": "factchecker",
+                    "call": call_number,
+                    "elapsed_ms": round((monotonic() - started) * 1000),
+                    **details,
+                })
+
+        if control is not None:
+            control.checkpoint()
+            event("model_started", context={
+                "size_bytes": context_size,
+                "selected_evidence_ids": sorted(available),
+                "selected_recording_ids": [],
+                "excluded": excluded,
+            })
         try:
             reply = self.llm.complete(
                 messages=messages,
@@ -251,7 +279,10 @@ class FactChecker:
                 max_output_tokens=self.max_output_tokens,
             )
 
+        except ResearchCancelled:
+            raise
         except TimeoutError:
+            event("model_finished", status="timeout", reason="MODEL_TIMEOUT")
             return self._failure(
                 claim,
                 "timeout",
@@ -261,6 +292,7 @@ class FactChecker:
             )
 
         except Exception:
+            event("model_finished", status="error", reason="MODEL_ERROR")
             return self._failure(
                 claim,
                 "error",
@@ -268,6 +300,10 @@ class FactChecker:
                 model_calls=1,
                 context_size_bytes=context_size,
             )
+
+        event("model_finished", status="ok")
+        if control is not None:
+            control.checkpoint()
 
         def invalid(reason_code):
             return self._failure(

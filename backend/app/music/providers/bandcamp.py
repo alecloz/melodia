@@ -11,6 +11,8 @@ from backend.app.music.providers.base import PlaybackProvider
 class BandcampProvider(PlaybackProvider):
     """Поиск записей в каталоге проверенных источников Bandcamp."""
 
+    provider = Provider.BANDCAMP
+
     CATALOG = {
         ("кино", "группа крови"): PlaybackSource(
             provider=Provider.BANDCAMP,

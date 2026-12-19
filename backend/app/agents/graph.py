@@ -3,6 +3,7 @@ from time import monotonic
 from typing import Annotated, Callable, Literal, TypedDict
 
 from langgraph.graph import StateGraph, START, END
+from langgraph.runtime import Runtime
 
 from backend.app.agents.context import ContextBuilder
 from backend.app.agents.contracts import Claim, EraRequest, Role, RoleResult, Verdict
@@ -11,6 +12,7 @@ from backend.app.agents.factchecker import (
     VerificationResult,
 )
 from backend.app.agents.llm import LLMClient
+from backend.app.agents.observability import RunControl
 from backend.app.agents.runtime import (
     AgentHarness,
     AgentExecution,
@@ -198,7 +200,7 @@ class ResearchOrchestrator:
         self.timeout = timeout
         self.factchecker = factchecker
 
-        builder = StateGraph(ResearchState)
+        builder = StateGraph(ResearchState, context_schema=RunControl)
 
         for role in self.active_roles:
             builder.add_node(
@@ -230,7 +232,10 @@ class ResearchOrchestrator:
 
     def _create_role_node(self, role: Role):
 
-        def run_role(state: ResearchState):
+        def run_role(state: ResearchState, runtime: Runtime[RunControl]):
+            control = runtime.context
+            if control is not None:
+                control.checkpoint()
             registry = ToolRegistry(
                 context_builder=self.context_builder,
                 request=state["request"],
@@ -238,6 +243,10 @@ class ResearchOrchestrator:
             )
 
             started = monotonic()
+            if control is not None:
+                control.publish({
+                    "event": "agent_started", "role": role, "elapsed_ms": 0,
+                })
             try:
                 llm = self.llm_factory(role)
             except Exception as error:
@@ -261,8 +270,12 @@ class ResearchOrchestrator:
                     model_calls=0,
                     tool_calls=0,
                 )
+                if control is not None:
+                    control.publish(execution.trace[0])
             else:
-                execution = AgentHarness(llm=llm, timeout=self.timeout).run(registry)
+                execution = AgentHarness(llm=llm, timeout=self.timeout).run(
+                    registry, control=control, publish_start=False,
+                )
 
             return {
                 "executions": {
@@ -297,7 +310,7 @@ class ResearchOrchestrator:
 
         return {"status": status}
 
-    def _verify(self, state: ResearchState):
+    def _verify(self, state: ResearchState, runtime: Runtime[RunControl]):
         """Проверяет утверждения после завершения всех ветвей."""
 
         if self.factchecker is None:
@@ -306,7 +319,15 @@ class ResearchOrchestrator:
                 "checked_claims": [],
             }
 
+        control = runtime.context
+        started = monotonic()
+        if control is not None:
+            control.checkpoint()
+            control.publish({
+                "event": "verification_started", "role": "factchecker", "elapsed_ms": 0,
+            })
         checked = []
+        model_calls = 0
 
         for role in self.active_roles:
             result = state["executions"][role].result
@@ -315,11 +336,16 @@ class ResearchOrchestrator:
                 continue
 
             for draft in result.claims:
+                if control is not None:
+                    control.checkpoint()
                 claim = draft.model_copy(deep=True)
                 verification = self.factchecker.check(
                     state["request"],
                     claim,
+                    control=control,
+                    call_number=model_calls + 1,
                 )
+                model_calls += verification.model_calls
 
                 checked.append(
                     CheckedClaim(
@@ -345,12 +371,20 @@ class ResearchOrchestrator:
         else:
             status = "failed"
 
+        if control is not None:
+            control.publish({
+                "event": "verification_finished",
+                "role": "factchecker",
+                "status": status,
+                "call": model_calls,
+                "elapsed_ms": round((monotonic() - started) * 1000),
+            })
         return {
             "verification_status": status,
             "checked_claims": checked,
         }
 
-    def run(self, request: EraRequest) -> ResearchResult:
+    def run(self, request: EraRequest, *, control: RunControl | None = None) -> ResearchResult:
 
         state = self.graph.invoke(
             {
@@ -360,6 +394,7 @@ class ResearchOrchestrator:
             config={
                 "max_concurrency": len(self.active_roles),
             },
+            context=control,
         )
 
         executions = {

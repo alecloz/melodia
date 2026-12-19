@@ -200,3 +200,32 @@ flowchart LR
 - Произвольный reason_code успешного ответа отклоняется.
 - Сохранена архитектура пяти предметных агентов
   с оркестратором LangGraph и фактчекером.
+
+## TASK-008 · Локальный API и выполнение исследований
+
+Оба маршрута исследования используют `ResearchService` и один запуск Fixed Workflow на запрос. Синхронный граф выполняется в рабочем потоке. Семафор приложения допускает два одновременных исследования на процесс. У адаптера GigaChat сохраняется отдельный общий лимит в один запрос к провайдеру.
+
+Для SSE каждый запрос получает свою очередь и сигнал отмены. Отправка начинается после валидации запроса и получения слота. При обрыве дальнейшая работа останавливается на ближайшей проверке отмены. Текущий синхронный вызов сохраняет свой тайм-аут, а слот остаётся занятым до выхода рабочего потока.
+
+```mermaid
+flowchart LR
+    Client["Локальный клиент"] --> API["FastAPI"]
+    API -->|"catalog"| DB["SQLite Catalog"]
+    API -->|"research и research/stream"| Worker["ResearchService в рабочем потоке"]
+    Worker --> Graph["Fixed Workflow LangGraph"]
+    Graph --> Roles["Пять предметных агентов и Agent Harness"]
+    Roles --> Context["Ролевые инструменты и Context Builder"]
+    Context --> DB
+    Roles --> Join["Fan-in"]
+    Join --> Checker["FactChecker"]
+    Checker --> DB
+    Roles & Checker --> LLM["GigaChat и общий лимит"]
+    Checker --> Gate["Publication Gate"]
+    Gate --> Worker
+    Roles & Checker -->|"События выполнения"| Worker
+    Worker -->|"Результат и события SSE"| API
+    API -->|"playback"| DB
+    API -->|"Поиск кандидатов для записи"| Music["Music Service"]
+    Music --> Cache["SQLite Cache"]
+    Music --> Providers["Bandcamp, RUTUBE, YouTube"]
+```
