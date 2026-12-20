@@ -15,6 +15,7 @@ from backend.app.catalog.repository import (
     CatalogRepository,
     CatalogSource,
 )
+from backend.app.catalog.seed import seed_catalog
 
 
 @pytest.fixture
@@ -110,6 +111,29 @@ def make_reply(
             },
         )
     )
+
+
+def test_an_album_session_for_another_song_does_not_support_the_named_recording(repository):
+    seed_catalog(repository)
+    usa = EraRequest(country_key="US", year=1982)
+    repository.add_evidence(Evidence(
+        evidence_id="other-song", source_id="S1", country_key="US", year=1982, role="musicologist",
+        fragment="The first recording session for Thriller took place on April 14 with McCartney for The Girl Is Mine.",
+    ))
+    claim = Claim(
+        claim_id="C1", role="musicologist", evidence_ids=["other-song"],
+        text="Песня «Billie Jean» была записана 14 апреля 1982 года вместе с Полом Маккартни.",
+    )
+    model = FakeLLM([])
+    result = FactChecker(repository, model).check(usa, claim)
+    assert result.verdict.status == "insufficient" and result.reason_code == "MISSING_RECORDING_SUBJECT"
+    assert model.calls == 0
+
+    mixed = claim.model_copy(update={"evidence_ids": ["other-song", "jackson-1982-E1"]})
+    model = FakeLLM([make_reply(evidence_ids=["other-song"])])
+    result = FactChecker(repository, model).check(usa, mixed)
+    assert result.verdict.status == "insufficient" and result.reason_code == "MISSING_RECORDING_SUBJECT"
+    assert model.calls == 1
 
 
 @pytest.mark.parametrize(

@@ -7,6 +7,7 @@ from unittest.mock import Mock
 import pytest
 from fastapi.testclient import TestClient
 
+from backend.app.agents.contracts import EraRequest
 from backend.app.agents.graph import ACTIVE_ROLES
 from backend.app.agents.llm import FakeLLM, LLMReply, ToolCall
 from backend.app.agents.tools import ROLE_TOOLS
@@ -149,7 +150,10 @@ def test_health_and_swagger_do_not_call_model(client, components):
     assert client.get("/api/health").json() == {"status": "ok"}
     assert "Swagger UI" in client.get("/docs").text
     schema = client.get("/openapi.json").json()
-    assert len(schema["paths"]) == 5
+    assert set(schema["paths"]) == {
+        "/api/health", "/api/catalog", "/api/catalog/eras", "/api/research",
+        "/api/research/stream", "/api/research/classical/stream", "/api/playback",
+    }
     stream = schema["paths"]["/api/research/stream"]["post"]["responses"]
     assert set(stream["200"]["content"]) == {"text/event-stream"}
     assert "ErrorResponse" in str(stream["422"])
@@ -170,6 +174,7 @@ def test_research_runs_fixed_workflow_and_publishes_only_verified_claims(client,
     assert result["model_calls"] == 15
     assert result["tool_calls"] == 5
     assert result["blocked_claims"] == 1
+    assert result["verified_claims"] == 5
     assert result["token_usage"] is None
     assert [item["recording_id"] for item in result["recordings"]] == ["queen-1975"]
     assert {claim["role"] for claim in result["published_claims"]} == set(ACTIVE_ROLES) - {"economist"}
@@ -184,9 +189,74 @@ def test_research_runs_fixed_workflow_and_publishes_only_verified_claims(client,
     assert music_context["selected_recording_ids"] == ["queen-1975"]
     assert music_context["selected_evidence_ids"] and music_context["size_bytes"] > 0
     assert music_context["excluded"] == []
+    for context in result["context_inspector"]:
+        assert [item["evidence_id"] for item in context["materials"]] == context["selected_evidence_ids"]
+        for material in context["materials"]:
+            assert material["evidence_id"].startswith("queen-1975-E")
+            assert material["fragment"]
+            assert material["source"]["url"].startswith("https://")
     assert PRIVATE not in response.text
     for secret in ("payload_json", "functions_state_id", "SYSTEM_PROMPT", "submit_verdict"):
         assert secret not in response.text
+
+
+def test_blocked_draft_does_not_make_fully_covered_research_partial(client, components):
+    models = components[2]
+    evidence = components[0].find_evidence(EraRequest(**ENGLAND), "economist")[0]
+
+    def factory(scope, role):
+        model = models(scope, role)
+        if role == "economist":
+            result = json.loads(model.replies.pop().content)
+            result["claims"].append({
+                "claim_id": "extra-draft", "role": role, "text": PRIVATE,
+                "evidence_ids": [evidence.evidence_id],
+            })
+            model.replies.append(LLMReply(content=json.dumps(result)))
+        elif role == "factchecker":
+            model.replies.insert(ACTIVE_ROLES.index("economist") + 1, LLMReply(
+                tool_call=ToolCall("submit_verdict", {
+                    "claim_id": "extra-draft", "status": "insufficient", "evidence_ids": [], "reason": PRIVATE,
+                }),
+            ))
+        return model
+
+    client.app.state.research.model_factory = factory
+    response = client.post("/api/research", json=ENGLAND)
+    assert response.status_code == 200
+    result = response.json()
+    assert result["status"] == result["verification_status"] == "ok"
+    assert result["blocked_claims"] == 1
+    assert {claim["role"] for claim in result["published_claims"]} == set(ACTIVE_ROLES)
+    assert PRIVATE not in response.text
+
+
+@pytest.mark.parametrize("missing_role", ACTIVE_ROLES)
+def test_full_success_requires_a_published_claim_from_each_role(client, components, missing_role):
+    models = components[2]
+
+    def factory(scope, role):
+        model = models(scope, role)
+        if role == missing_role:
+            answer = json.loads(model.replies.pop().content)
+            answer["claims"] = []
+            if not answer["recording_ids"]:
+                answer.update(status="empty", reason_code="NO_FINDINGS")
+            model.replies.append(LLMReply(content=json.dumps(answer)))
+        elif role == "factchecker":
+            del model.replies[ACTIVE_ROLES.index(missing_role)]
+        return model
+
+    client.app.state.research.model_factory = factory
+    response = client.post("/api/research", json=ENGLAND)
+    assert response.status_code == 200
+    result = response.json()
+    assert result["status"] == "partial"
+    assert result["verification_status"] == "ok"
+    assert {claim["role"] for claim in result["published_claims"]} == set(ACTIVE_ROLES) - {missing_role}
+    if missing_role == "musicologist":
+        assert result["recordings"]
+        assert next(agent for agent in result["agents"] if agent["role"] == missing_role)["status"] == "ok"
 
 
 @pytest.mark.parametrize("route", ["/api/research", "/api/research/stream"])
@@ -242,6 +312,19 @@ def test_catalog_filters_by_country_and_year(client):
         assert [item["recording_id"] for item in response.json()["recordings"]] == expected
     assert client.get("/api/catalog", params={**ENGLAND, "year": "1975.0"}).status_code == 422
     assert client.get("/api/catalog", params={**ENGLAND, PRIVATE: "1"}).status_code == 422
+
+
+def test_catalog_eras_lists_only_distinct_eras_with_recordings(client, components):
+    repo = components[0]
+    original, = repo.find_recordings(EraRequest(**ENGLAND))
+    repo.add_recording(original.model_copy(update={"recording_id": "another-queen-recording"}))
+    response = client.get("/api/catalog/eras")
+    assert response.status_code == 200
+    assert response.json() == [
+        ENGLAND, {"country_key": "RU", "year": 1982}, {"country_key": "RU", "year": 1988},
+        {"country_key": "RU", "year": 1997}, USA,
+    ]
+    assert components[2].started == []
 
 
 def test_playback_priority_exclusions_and_unknown_era(client, components):

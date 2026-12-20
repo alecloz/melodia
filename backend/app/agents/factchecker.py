@@ -1,4 +1,5 @@
 import json
+import re
 
 from dataclasses import dataclass
 from time import monotonic
@@ -6,11 +7,12 @@ from typing import Literal
 
 from backend.app.agents.contracts import (
     Claim,
-    EraRequest,
+    ResearchScope,
     Verdict,
 )
-from backend.app.agents.llm import LLMClient
+from backend.app.agents.llm import LLMClient, ModelCallError
 from backend.app.agents.observability import ResearchCancelled, RunControl
+from backend.app.agents.verification_constraints import unsupported_relation
 from backend.app.catalog.repository import CatalogRepository
 
 
@@ -75,6 +77,17 @@ Rules:
 10. A supported verdict must use evidence cited by the claim.
 11. Return a short reason in Russian.
 12. Return the result through submit_verdict only.
+13. Match the exact subject of each fact. An album's recording session for one song
+    proves nothing about another song on the album. Reject unrelated territory,
+    topic, or period even if a fragment contains a matching date.
+14. Check each subject, action and qualification together. Do not combine a subject
+    in one sentence with a number or outcome describing a different subject.
+15. Preserve the direction and scope of comparisons, negations, and quantifiers:
+    one or either does not establish both or all. Preserve quantities, units and
+    denominators, and compare the same metric and period.
+16. Distinguish an open period from a closed interval and attach any exception
+    to the period it actually modifies. Equivalent translations, decimal formats,
+    and paraphrases are acceptable when these relationships stay the same.
 """
 
 
@@ -150,7 +163,7 @@ class FactChecker:
 
     def check(
         self,
-        request: EraRequest,
+        request: ResearchScope,
         claim: Claim,
         *,
         control: RunControl | None = None,
@@ -204,6 +217,33 @@ class FactChecker:
                 "skipped",
                 "MISSING_OR_OUT_OF_SCOPE_EVIDENCE",
             )
+
+        def normalized(text: str) -> str:
+            return " " + " ".join(re.findall(r"\w+", text.casefold())) + " "
+
+        mentioned_titles = []
+        if claim.role == "musicologist":
+            claim_text = normalized(claim.text)
+            mentioned_titles = [
+                normalized(recording.title) for recording in self.repository.find_recordings(request)
+                if normalized(recording.title) in claim_text or recording.recording_id == claim.recording_id
+            ]
+
+        def contains_subject(ids: set[str]) -> bool:
+            return all(any(title in normalized(available[key]["fragment"]) for key in ids) for title in mentioned_titles)
+
+        def unmatched_subject(model_calls: int = 0, context_size: int = 0) -> VerificationResult:
+            return VerificationResult(
+                verdict=Verdict(
+                    claim_id=claim.claim_id, status="insufficient",
+                    reason="В указанных фрагментах не установлена связь с названной записью.",
+                ),
+                status="ok", reason_code="MISSING_RECORDING_SUBJECT",
+                model_calls=model_calls, context_size_bytes=context_size,
+            )
+
+        if not contains_subject(cited_ids):
+            return unmatched_subject()
 
         # Модель получает как заявленные свидетельства,
         # так и доступный материал той же предметной области.
@@ -266,6 +306,8 @@ class FactChecker:
         if control is not None:
             control.checkpoint()
             event("model_started", context={
+                "checked_claim_id": f"check-{call_number}",
+                "checked_claim_role": claim.role,
                 "size_bytes": context_size,
                 "selected_evidence_ids": sorted(available),
                 "selected_recording_ids": [],
@@ -291,6 +333,13 @@ class FactChecker:
                 context_size_bytes=context_size,
             )
 
+        except ModelCallError as error:
+            event("model_finished", status="error", reason=error.code,
+                  **(error.metrics.trace_fields() if error.metrics else {}))
+            return self._failure(
+                claim, "error", error.code, model_calls=1, context_size_bytes=context_size,
+            )
+
         except Exception:
             event("model_finished", status="error", reason="MODEL_ERROR")
             return self._failure(
@@ -301,7 +350,7 @@ class FactChecker:
                 context_size_bytes=context_size,
             )
 
-        event("model_finished", status="ok")
+        event("model_finished", status="ok", **(reply.metrics.trace_fields() if reply.metrics else {}))
         if control is not None:
             control.checkpoint()
 
@@ -341,6 +390,16 @@ class FactChecker:
             and not verdict_ids.issubset(cited_ids)
         ):
             return invalid("UNCITED_SUPPORT")
+        if verdict.status == "supported" and not contains_subject(verdict_ids):
+            return unmatched_subject(model_calls=1, context_size=context_size)
+        if verdict.status == "supported":
+            mismatch = unsupported_relation(claim.text, [available[key]["fragment"] for key in sorted(verdict_ids)])
+            if mismatch:
+                reason_code, reason = mismatch
+                return VerificationResult(
+                    verdict=Verdict(claim_id=claim.claim_id, status="insufficient", reason=reason),
+                    status="ok", reason_code=reason_code, model_calls=1, context_size_bytes=context_size,
+                )
 
         return VerificationResult(
             verdict=verdict,

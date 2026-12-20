@@ -63,12 +63,27 @@ class ExcludedMaterial(AgentContract):
     reason: Literal["scope_mismatch", "context_limit", "missing_evidence", "missing_source"]
 
 
-class ContextMetadata(EraRequest):
+class ContextMaterial(AgentContract):
+    evidence_id: str
+    fragment: str
+    source: CatalogSource
+
+
+class ResearchTarget(AgentContract):
+    country_key: Country | None = None
+    year: int
+    work_id: str | None = None
+
+
+class ContextMetadata(ResearchTarget):
     role: AgentName
     size_bytes: int
     selected_evidence_ids: list[str]
     selected_recording_ids: list[str]
     excluded: list[ExcludedMaterial]
+    materials: list[ContextMaterial] = Field(default_factory=list)
+    checked_claim_id: str | None = None
+    checked_claim_role: Role | None = None
 
 
 class TraceEvent(AgentContract):
@@ -81,6 +96,10 @@ class TraceEvent(AgentContract):
     call_count: int
     diagnostic_code: str | None = None
     tool: str | None = None
+    prompt_tokens: int | None = None
+    completion_tokens: int | None = None
+    finish_reason: str | None = None
+    provider_stage: str | None = None
 
 
 class AgentStatus(AgentContract):
@@ -89,6 +108,8 @@ class AgentStatus(AgentContract):
     diagnostic_code: str | None = None
     model_calls: int
     tool_calls: int
+    source_count: int = 0
+    published_words: int = 0
 
 
 class SupportingSource(AgentContract):
@@ -104,7 +125,7 @@ class PublishedClaim(AgentContract):
     sources: list[SupportingSource]
 
 
-class ResearchResponse(EraRequest):
+class ResearchResponse(ResearchTarget):
     run_id: UUID
     mode: str
     status: ResearchStatus
@@ -117,6 +138,9 @@ class ResearchResponse(EraRequest):
     model_calls: int
     tool_calls: int
     blocked_claims: int
+    verified_claims: int | None = None
+    source_count: int = 0
+    unavailable_sources: list[Role] = Field(default_factory=list)
     elapsed_ms: int
     token_usage: None = Field(default=None, description="Token usage is unavailable from the active adapter.")
 

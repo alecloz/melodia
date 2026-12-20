@@ -6,7 +6,10 @@ from backend.app.agents.context import (
 )
 
 from backend.app.agents.contracts import (
+    ClassicalRequest,
+    ClassicalScope,
     EraRequest,
+    ResearchScope,
     Role,
 )
 
@@ -43,7 +46,7 @@ class ToolRegistry:
     def __init__(
         self,
         context_builder: ContextBuilder,
-        request: EraRequest,
+        request: ResearchScope,
         role: Role,
     ):
         self.context_builder = context_builder
@@ -56,6 +59,17 @@ class ToolRegistry:
 
     def definitions(self) -> list[dict]:
         """Описание доступных инструментов для LLM."""
+        if isinstance(self.request, ClassicalScope):
+            return [{
+                "name": self.allowed_tool,
+                "description": TOOL_DESCRIPTIONS[self.role],
+                "parameters": {
+                    "type": "object",
+                    "properties": {"work_id": {"type": "string", "enum": [self.request.work_id]}},
+                    "required": ["work_id"],
+                    "additionalProperties": False,
+                },
+            }]
 
         return [
             {
@@ -94,15 +108,18 @@ class ToolRegistry:
             raise ToolCallError("INVALID_ARGUMENTS")
 
         try:
-            requested_era = EraRequest.model_validate(
-                arguments
-            )
+            if isinstance(self.request, ClassicalScope):
+                requested_era = ClassicalRequest.model_validate(arguments)
+                expected = ClassicalRequest(work_id=self.request.work_id)
+            else:
+                requested_era = EraRequest.model_validate(arguments)
+                expected = self.request
         except ValidationError:
             raise ToolCallError(
                 "INVALID_ARGUMENTS"
             ) from None
 
-        if requested_era != self.request:
+        if requested_era != expected:
             raise ToolCallError("SCOPE_VIOLATION")
 
         return self.context_builder.build(

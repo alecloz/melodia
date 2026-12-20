@@ -11,7 +11,7 @@ def test_seed_catalog(tmp_path):
         str(tmp_path / "catalog.db")
     )
 
-    assert seed_catalog(repository) == 4
+    assert seed_catalog(repository) == 5
 
     for _, country, year, _, _, _ in SEED_DATA:
         request = EraRequest(

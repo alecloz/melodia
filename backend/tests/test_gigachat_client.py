@@ -6,9 +6,11 @@ from unittest.mock import patch
 
 import httpx
 import pytest
+from gigachat.exceptions import RateLimitError, UnprocessableEntityError
 
 from backend.app.agents.concurrency import GIGACHAT_LIMITER
 from backend.app.agents.gigachat_client import GigaChatLLM
+from backend.app.agents.llm import ModelCallError
 from backend.app.agents.observability import ResearchCancelled, RunControl
 
 
@@ -324,3 +326,33 @@ def test_api_failure_releases_shared_permission(
 
     assert reply.content == "OK"
     assert client.chat.call_count == 2
+
+
+@patch("backend.app.agents.gigachat_client.GigaChat")
+@pytest.mark.parametrize(("exception", "code", "delay", "stage"), [
+    (RateLimitError("https://example.test/api/v2/oauth", 429, b"private", httpx.Headers({"Retry-After": "2"})),
+     "MODEL_HTTP_429", 2, "auth"),
+    (UnprocessableEntityError("https://example.test/chat/completions", 422, b"private", None),
+     "MODEL_HTTP_422", None, "chat"),
+    (httpx.ConnectError("private"), "MODEL_TRANSPORT", 0.5, None),
+])
+def test_provider_diagnostics_are_sanitized_and_retries_are_classified(mock_giga, adapter, exception, code, delay, stage):
+    mock_giga.return_value.__enter__.return_value.chat.side_effect = exception
+    with pytest.raises(ModelCallError) as caught:
+        adapter.complete(messages=[], tools=[], timeout=2, max_output_tokens=10)
+    assert str(caught.value) == code
+    assert caught.value.retry_after == delay
+    assert (caught.value.metrics.provider_stage if caught.value.metrics else None) == stage
+
+
+@patch("backend.app.agents.gigachat_client.GigaChat")
+def test_output_limit_is_not_parsed_as_a_complete_response(mock_giga, adapter):
+    response = make_response(content="partial")
+    response.choices[0].finish_reason = "length"
+    response.usage = SimpleNamespace(prompt_tokens=840, completion_tokens=100)
+    mock_giga.return_value.__enter__.return_value.chat.return_value = response
+    with pytest.raises(ModelCallError, match="MODEL_OUTPUT_LIMIT") as caught:
+        adapter.complete(messages=[], tools=[], timeout=2, max_output_tokens=100)
+    assert caught.value.metrics.trace_fields() == {
+        "prompt_tokens": 840, "completion_tokens": 100, "finish_reason": "length",
+    }
