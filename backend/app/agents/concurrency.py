@@ -1,5 +1,6 @@
 import time
 
+from collections.abc import Callable
 from contextlib import contextmanager
 from threading import BoundedSemaphore
 
@@ -15,7 +16,7 @@ class RequestLimiter:
         self._semaphore = BoundedSemaphore(max_concurrent)
 
     @contextmanager
-    def acquire(self, timeout: float):
+    def acquire(self, timeout: float, checkpoint: Callable[[], None] | None = None):
         """Получает разрешение с учётом бюджета времени."""
 
         if timeout <= 0:
@@ -23,9 +24,16 @@ class RequestLimiter:
 
         started = time.monotonic()
 
-        acquired = self._semaphore.acquire(
-            timeout=timeout
-        )
+        if checkpoint is None:
+            acquired = self._semaphore.acquire(timeout=timeout)
+        else:
+            acquired = False
+            while not acquired:
+                checkpoint()
+                left = timeout - (time.monotonic() - started)
+                if left <= 0:
+                    break
+                acquired = self._semaphore.acquire(timeout=min(left, 0.1))
 
         if not acquired:
             raise TimeoutError("REQUEST_QUEUE_TIMEOUT")

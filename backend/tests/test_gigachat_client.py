@@ -35,7 +35,8 @@ def test_disconnect_while_waiting_for_shared_limiter(mock_giga, adapter, monkeyp
     model = GigaChatLLM(ca_bundle_file=str(adapter.ca_bundle), run_control=control)
 
     @contextmanager
-    def acquire(timeout):
+    def acquire(timeout, checkpoint):
+        assert checkpoint == control.checkpoint
         control.cancelled.set()
         yield timeout
 

@@ -7,13 +7,13 @@ import { useInvestigation } from './useInvestigation'
 const initialEra: Era = { country_key: 'RU', year: 1988 }
 const sameEra = (a: Era, b: Era) => a.country_key === b.country_key && a.year === b.year
 
-export function useEra() {
+export function useEra(researchEnabled = true) {
   const [era, setEra] = useState(initialEra)
   const [recordings, setRecordings] = useState<Recording[] | null>(null)
   const [recordingId, setRecordingId] = useState('')
   const [catalogError, setCatalogError] = useState('')
   const [catalogAttempt, setCatalogAttempt] = useState(0)
-  const { investigation, retryResearch } = useInvestigation(era)
+  const { investigation, retryResearch } = useInvestigation(researchEnabled ? era : null)
   const [randomBusy, setRandomBusy] = useState(false)
   const [randomError, setRandomError] = useState('')
   const catalog = useRef<AbortController | null>(null)

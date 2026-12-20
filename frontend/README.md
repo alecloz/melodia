@@ -5,7 +5,7 @@
 Из корня репозитория запустите FastAPI в отдельном терминале.
 
 ```powershell
-.\.venv\Scripts\python.exe -m uvicorn backend.app.main:app --host 127.0.0.1 --port 8000
+.\.venv\Scripts\python.exe -m uvicorn backend.app.main:app --host 127.0.0.1 --port 8000 --no-access-log
 ```
 
 Для live-исследований FastAPI использует существующие локальные настройки GigaChat. Браузер обращается к относительным URL `/api/*`. Прокси Vite пересылает их на порт 8000. При развёртывании отдавайте `frontend/dist` и `/api/*` с одного origin и отключите буферизацию ответа для SSE.
@@ -15,10 +15,12 @@
 ```powershell
 cd frontend
 npm ci
-npm run dev
+npm run dev -- --port 5173 --strictPort
 ```
 
 Откройте [Melodia](http://127.0.0.1:5173). Исходная эпоха — СССР, 1988 год.
+
+Каталог доступен гостям сразу после запуска. Для входа через Google настройте OAuth Client и корневой `.env` по [инструкции владельца](../docs/TASK-010-GOOGLE-OAUTH.md).
 
 ## Ручная проверка
 

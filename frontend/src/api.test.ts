@@ -1,11 +1,22 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { parseFrame, researchStream } from './api'
+import { beginGoogleLogin, parseFrame, researchStream } from './api'
 import type { Era } from './api'
 
 const era: Era = { country_key: 'RU', year: 1988 }
 const frame = (name: string, value: object) => `event: ${name}\r\ndata: ${JSON.stringify(value)}\r\n\r\n`
 
 afterEach(() => vi.unstubAllGlobals())
+
+it('rejects authorization URLs outside the configured Google endpoint', async () => {
+  const fetch = vi.fn().mockResolvedValue(new Response(
+    JSON.stringify({ authorization_url: 'https://other.example.test/o/oauth2/v2/auth' }),
+  ))
+  vi.stubGlobal('fetch', fetch)
+  await expect(beginGoogleLogin(new AbortController().signal)).rejects.toThrow('Invalid Google authorization endpoint')
+  expect(fetch).toHaveBeenCalledWith('/api/auth/google/login', expect.objectContaining({
+    method: 'POST', redirect: 'error', headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+  }))
+})
 
 describe('SSE', () => {
   it('joins data lines and ignores keep-alive comments', () => {
@@ -48,5 +59,17 @@ describe('SSE', () => {
     )))
     await expect(researchStream(era, new AbortController().signal, vi.fn(), vi.fn()))
       .rejects.toMatchObject({ details: { status: 503, code: 'MODEL_UNAVAILABLE' } })
+  })
+
+  it('distinguishes an HTTP admission error with Retry-After from an agent event', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(
+      JSON.stringify({ error: { status: 429, code: 'RESEARCH_IN_PROGRESS' } }),
+      { status: 429, headers: { 'Retry-After': '2' } },
+    )))
+    const onStart = vi.fn()
+    await expect(researchStream(era, new AbortController().signal, onStart, vi.fn())).rejects.toMatchObject({
+      details: { status: 429, code: 'RESEARCH_IN_PROGRESS' }, retryAfterMs: 2000,
+    })
+    expect(onStart).not.toHaveBeenCalled()
   })
 })

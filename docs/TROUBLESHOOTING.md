@@ -47,7 +47,7 @@ BUG-001 и BUG-003 существовали до TASK-007.7.
 
 ```powershell
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
-.\.venv\Scripts\python.exe -m uvicorn backend.app.main:app --host 127.0.0.1 --port 8000
+.\.venv\Scripts\python.exe -m uvicorn backend.app.main:app --host 127.0.0.1 --port 8000 --no-access-log
 ```
 
 В [Swagger UI](http://127.0.0.1:8000/docs) откройте нужную ручку и выберите **Try it out**, затем **Execute**. Спецификация доступна по [OpenAPI](http://127.0.0.1:8000/openapi.json). Браузеру нужен доступ к CDN ресурсов Swagger UI.
@@ -70,6 +70,51 @@ BUG-001 и BUG-003 существовали до TASK-007.7.
 | `unavailable` при playback | Сверьте исключения, ключ YouTube и доступность нужного провайдера. Кэшируются только успешные непустые результаты. |
 
 Обрыв SSE проверяется по сообщению `http.disconnect` и закрытию соединения при отправке. [Контракт ASGI](https://asgi.readthedocs.io/en/latest/specs/www.html).
+
+## TASK-010.1 · Google OAuth и SSE
+
+При ошибке входа сверяйте значение заголовка `X-Melodia-OAuth-Diagnostic` у локального POST входа или callback и строку `Google OAuth` в журнале приложения. Для отчёта достаточно времени, статуса HTTP и одного из фиксированных кодов. URL callback с параметрами, значения cookie, коды Google, токены, секреты и сетевые дампы исключайте из отчёта.
+
+| Код | Что проверить |
+|---|---|
+| `OAUTH_ORIGIN_REJECTED` | Начальная страница должна открываться на origin из `MELODIA_PUBLIC_ORIGIN`, включая точный хост и порт. |
+| `OAUTH_NOT_CONFIGURED` | Проверьте наличие локальной конфигурации OAuth и перезапустите FastAPI. |
+| `OAUTH_STATE_INVALID`, `OAUTH_ATTEMPT_MISSING`, `OAUTH_ATTEMPT_INACTIVE` | Начните вход снова с главной. Попытка может истечь, быть отозвана при выходе или уже обработана. Возврат должен идти в тот же профиль браузера и на исходный хост. |
+| `OAUTH_CALLBACK_INVALID`, `OAUTH_CODE_REJECTED`, `OAUTH_TOKEN_EXCHANGE_FAILED` | Проверьте совпадение зарегистрированного callback и конфигурацию Google-клиента. Запустите новую попытку с главной. |
+| `OAUTH_PROVIDER_UNAVAILABLE`, `OAUTH_TOKEN_RESPONSE_INVALID` | Проверьте доступность Google и настройки клиента на этапе обмена. |
+| `OAUTH_ACCESS_DENIED` | Пользователь отменил согласие. Каталог остаётся доступен, можно начать вход снова. |
+
+`429 RESEARCH_LIMIT` означает, что заняты оба слота FastAPI. `429 RESEARCH_IN_PROGRESS` означает, что предыдущая работа из той же вкладки ещё занимает слот. Клиент показывает ожидание и делает до трёх последовательных повторов с задержками 2, 4 и 8 секунд, учитывая `Retry-After`. При более долгой занятости появляется кнопка ручного повтора. Ответы о занятости выдаются до запуска агентов. `MODEL_HTTP_429` приходит от GigaChat и виден в трассе агента внутри уже запущенного исследования.
+
+При перезагрузке или переходе на Google проверьте закрытие старого SSE. Если FastAPI уже начал синхронный вызов, слот остаётся занят до ответа или тайм-аута. Вызовы, которые только ждут GigaChat, прекращают ожидание после отмены. При возврате на сайт может начаться новое исследование. Выход из профиля в открытой вкладке сохраняет текущий Run ID. Сервер использует ключ вкладки из `sessionStorage` только для ограничения параллельных запусков. Доступ к профилю по-прежнему определяется серверной сессией.
+
+## TASK-010.2 · Диагностика ID-токена
+
+В TASK-010.1 метод `GoogleOIDC.authenticate` в `backend/app/auth.py` сводил исключения `JoseError`, `KeyError`, `TypeError`, `ValueError` из `parse_id_token` к `OAUTH_ID_TOKEN_INVALID`. Сюда же попадали отсутствие ID-токена и проверка `sub` после разбора. Из восьми старых сообщений можно определить этап отказа. Конкретное исключение в них потеряно.
+
+Теперь фиксированный код доступен в журнале backend и в заголовке `X-Melodia-OAuth-Diagnostic` у ответа callback. Код HTTP 303 используется и при успешном входе, и при возврате на страницу с сообщением об ошибке.
+
+| Код | Причина |
+|---|---|
+| `OAUTH_ID_TOKEN_IAT_FUTURE` | Время выпуска более чем на 30 секунд опережает часы backend. |
+| `OAUTH_ID_TOKEN_EXPIRED`, `OAUTH_ID_TOKEN_NOT_YET_VALID` | После `exp` прошло 30 секунд или больше, либо `nbf` наступит более чем через 30 секунд. |
+| `OAUTH_ID_TOKEN_NONCE_INVALID`, `OAUTH_ID_TOKEN_NONCE_MISSING` | Проверка одноразового значения текущей попытки не прошла или поле отсутствует. |
+| `OAUTH_ID_TOKEN_ISSUER_INVALID`, `OAUTH_ID_TOKEN_AUDIENCE_INVALID`, `OAUTH_ID_TOKEN_AZP_INVALID` | Отклонён издатель, получатель или уполномоченный клиент. Проверьте выбранный проект Google и Web Client. |
+| `OAUTH_ID_TOKEN_SIGNATURE_INVALID`, `OAUTH_ID_TOKEN_ALGORITHM_INVALID`, `OAUTH_ID_TOKEN_AT_HASH_INVALID` | Проверка подписи, алгоритма или связи с access token завершилась ошибкой. |
+| `OAUTH_JWKS_UNAVAILABLE`, `OAUTH_JWKS_INVALID`, `OAUTH_ID_TOKEN_KEY_UNKNOWN` | Ошибка получения ключей, некорректный набор ключей или отсутствие подходящего ключа после обновления JWKS. |
+| `OAUTH_ID_TOKEN_MISSING`, `OAUTH_ID_TOKEN_MALFORMED` | Ответ без ID-токена либо нарушен формат токена. |
+| `OAUTH_ID_TOKEN_<поле>_MISSING`, `OAUTH_ID_TOKEN_<поле>_INVALID` | Отсутствующее либо некорректное поле из фиксированного списка, включая `IAT`, `EXP` и `SUBJECT`. |
+| `OAUTH_ID_TOKEN_FIELD_ERROR`, `OAUTH_ID_TOKEN_PARSE_ERROR`, `OAUTH_ID_TOKEN_JOSE_ERROR` | Другие ошибки структуры ответа, разбора или JOSE. |
+
+### Повторная проверка владельцем
+
+1. Остановите прежний FastAPI и из корня проекта запустите его командой ниже. Она отключает Live LLM и access-лог только для этого процесса. AI Lab при этом может показывать недоступность модели. Запустите Vite по [инструкции запуска](TASK-010-GOOGLE-OAUTH.md#локальный-запуск-и-ручная-приёмка).
+
+   ```powershell
+   .\.venv\Scripts\python.exe -c "import os, uvicorn; os.environ['GIGACHAT_CREDENTIALS']=''; uvicorn.run('backend.app.main:app', host='127.0.0.1', port=8000, access_log=False)"
+   ```
+2. В одной вкладке откройте [Melodia](http://127.0.0.1:5173). Войдите, дождитесь профиля, выйдите и дождитесь кнопки «Войти». Повторите до первого сбоя или двадцати циклов.
+3. При отказе передайте номер попытки и фиксированный код из журнала backend. Сетевой дамп и URL callback содержат конфиденциальные данные.
 
 ## Повторная проверка false positive · ожидает согласования владельца
 

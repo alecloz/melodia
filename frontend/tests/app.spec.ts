@@ -7,6 +7,27 @@ const second: Recording = { ...kino, recording_id: 'other', title: 'Вторая
 const queen: Recording = { recording_id: 'queen', title: 'Bohemian Rhapsody', artist: 'Queen', release_year: 1975, evidence_ids: [] }
 const source = { source_id: 'test-source', title: 'Источник теста', url: 'https://example.test/article' }
 const sse = (event: string, value: object) => `event: ${event}\ndata: ${JSON.stringify(value)}\n\n`
+const googleSignIn = 'https://accounts.google.com/o/oauth2/v2/auth'
+
+async function mockAccount(page: Page, picture: string | null = null) {
+  let signedIn = false
+  await page.route('**/api/auth/me', route => route.fulfill({
+    json: { user: signedIn ? { name: 'Профиль теста', picture } : null },
+  }))
+  await page.route('**/api/auth/google/login', route => {
+    expect(route.request().method()).toBe('POST')
+    return route.fulfill({ json: { authorization_url: googleSignIn } })
+  })
+  await page.route(googleSignIn, route => {
+    signedIn = true
+    return route.fulfill({ status: 303, headers: { Location: new URL('/', page.url()).href } })
+  })
+  await page.route('**/api/auth/logout', route => {
+    expect(route.request().method()).toBe('POST')
+    signedIn = false
+    return route.fulfill({ status: 204 })
+  })
+}
 
 async function fixtures(page: Page, options: { long?: boolean; status?: string } = {}) {
   const runs: Era[] = []
@@ -20,6 +41,8 @@ async function fixtures(page: Page, options: { long?: boolean; status?: string }
     switch (url.pathname) {
       case '/api/health':
         return route.fulfill({ json: { status: 'ok' } })
+      case '/api/auth/me':
+        return route.fulfill({ json: { user: null } })
       case '/api/catalog/eras':
         return route.fulfill({ json: [{ country_key: 'RU', year: 1988 }, { country_key: 'ENGLAND', year: 1975 }] })
       case '/api/catalog':
@@ -71,6 +94,177 @@ async function fixtures(page: Page, options: { long?: boolean; status?: string }
   })
   return runs
 }
+
+test('shows the Google profile after sign-in and keeps the catalog open on sign-out', async ({ page }) => {
+  await fixtures(page)
+  const picture = 'https://lh3.googleusercontent.com/fixture'
+  await page.route(picture, route => route.fulfill({
+    contentType: 'image/gif',
+    body: Buffer.from('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7', 'base64'),
+  }))
+  await mockAccount(page, picture)
+  await page.goto('/')
+  await expect(page.getByText('Группа крови', { exact: true })).toBeVisible()
+  await expect(page.getByLabel('Профиль: Профиль теста')).toHaveCount(0)
+  await page.getByRole('button', { name: 'Войти', exact: true }).click()
+  const profile = page.getByLabel('Профиль: Профиль теста')
+  await expect(profile).toBeVisible()
+  await expect(profile.locator('img')).toHaveAttribute('src', picture)
+  await expect(page.getByText('Группа крови', { exact: true })).toBeVisible()
+  await page.reload()
+  await expect(profile).toBeVisible()
+  await profile.click()
+  await expect(page.getByRole('button', { name: 'Выйти' })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('button', { name: 'Выйти' })).toBeHidden()
+  await profile.click()
+  await page.getByRole('button', { name: 'Выйти' }).click()
+  await expect(page.getByRole('button', { name: 'Войти', exact: true })).toBeFocused()
+  await expect(profile).toHaveCount(0)
+  await expect(page.getByText('Группа крови', { exact: true })).toBeVisible()
+  await page.reload()
+  await expect(profile).toHaveCount(0)
+  await expect(page.getByText('Группа крови', { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'Войти', exact: true }).click()
+  await expect(profile).toBeVisible()
+})
+
+test('shows a cancelled sign-in alongside the guest catalog', async ({ page }) => {
+  await fixtures(page)
+  await page.goto('/?auth=denied')
+  await expect(page.getByText('Вы отменили вход через Google.')).toBeVisible()
+  await expect(page).toHaveURL('/')
+  await expect(page.getByRole('button', { name: 'Войти', exact: true })).toBeVisible()
+  await expect(page.getByText('Группа крови', { exact: true })).toBeVisible()
+})
+
+test('one click sequence starts one OAuth attempt and a failed callback allows a fresh login', async ({ page, baseURL }) => {
+  await fixtures(page)
+  await mockAccount(page)
+  let starts = 0
+  let release: () => void = () => {}
+  const firstPost = new Promise<void>(resolve => { release = resolve })
+  await page.route(new URL('/', baseURL).href, async route => {
+    const response = await route.fetch()
+    await route.fulfill({ response, headers: { ...response.headers(), 'Referrer-Policy': 'no-referrer' } })
+  })
+  await page.route('**/api/auth/google/login', async route => {
+    starts += 1
+    expect((await route.request().allHeaders()).origin).toBe(new URL(baseURL!).origin)
+    if (starts === 1) await firstPost
+    await route.fulfill({ json: { authorization_url: googleSignIn } })
+  })
+  await page.route(googleSignIn, async route => {
+    if (starts > 1) return route.fallback()
+    return route.fulfill({ status: 303, headers: { Location: new URL('/?auth=failed', baseURL).href } })
+  })
+  await page.goto('/')
+  const login = page.getByRole('button', { name: 'Войти', exact: true })
+  try {
+    await login.evaluate(button => {
+      button.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+      button.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    })
+    await expect(login).toBeDisabled()
+    await expect.poll(() => starts).toBe(1)
+  } finally {
+    release()
+  }
+  await expect(page.getByText('Не удалось войти через Google. Попробуйте ещё раз.')).toBeVisible()
+  expect(starts).toBe(1)
+  await login.click()
+  await expect(page.getByLabel('Профиль: Профиль теста')).toBeVisible()
+  expect(starts).toBe(2)
+})
+
+test('OAuth navigation and reload abort active streams while in-place logout keeps the current run', async ({ page }) => {
+  await fixtures(page)
+  await mockAccount(page)
+  await page.addInitScript(() => {
+    const realFetch = window.fetch
+    window.fetch = (input, init) => {
+      if (input !== '/api/research/stream') return realFetch(input, init)
+      const increment = (key: string) => sessionStorage.setItem(key, String(Number(sessionStorage.getItem(key)) + 1))
+      increment('test-research-starts')
+      const tabKey = new Headers(init?.headers).get('X-Melodia-Research-Client')
+      const originalKey = sessionStorage.getItem('test-research-key')
+      if (!originalKey && tabKey) sessionStorage.setItem('test-research-key', tabKey)
+      else if (originalKey !== tabKey) sessionStorage.setItem('test-research-key-changed', 'true')
+      const signal = init?.signal
+      return Promise.resolve(new Response(new ReadableStream({
+        start(controller) {
+          controller.enqueue(new TextEncoder().encode(
+            'event: research_started\ndata: {"run_id":"fixture","country_key":"RU","year":1988}\n\n',
+          ))
+          signal?.addEventListener('abort', () => {
+            increment('test-research-aborts')
+            controller.error(signal.reason)
+          }, { once: true })
+        },
+      }), { headers: { 'Content-Type': 'text/event-stream' } }))
+    }
+  })
+  const count = (kind: 'starts' | 'aborts') => page.evaluate(
+    key => Number(sessionStorage.getItem(`test-research-${key}`)), kind,
+  )
+  await page.goto('/')
+  await expect.poll(() => count('starts')).toBe(1)
+  await page.getByRole('button', { name: 'Войти', exact: true }).click()
+  const profile = page.getByLabel('Профиль: Профиль теста')
+  await expect(profile).toBeVisible()
+  await expect.poll(() => count('starts')).toBe(2)
+  expect(await count('aborts')).toBe(1)
+  await profile.click()
+  await page.getByRole('button', { name: 'Выйти' }).click()
+  await expect(page.getByRole('button', { name: 'Войти', exact: true })).toBeVisible()
+  expect(await count('starts')).toBe(2)
+  expect(await count('aborts')).toBe(1)
+  await page.reload()
+  await expect.poll(() => count('starts')).toBe(3)
+  expect(await count('aborts')).toBe(2)
+  expect(await page.evaluate(() => sessionStorage.getItem('test-research-key-changed'))).toBeNull()
+  await expect(page.getByText('Группа крови', { exact: true })).toBeVisible()
+})
+
+test('a guest research run retries a busy slot with a bound and can be restarted manually', async ({ page }) => {
+  const runs = await fixtures(page)
+  let attempts = 0
+  await page.clock.install()
+  await page.route('**/api/research/stream', route => {
+    attempts += 1
+    if (attempts === 5 || attempts === 7) return route.fallback()
+    return route.fulfill({
+      status: 429,
+      headers: { 'Retry-After': '2' },
+      json: { error: { status: 429, code: 'RESEARCH_LIMIT' } },
+    })
+  })
+  await page.goto('/')
+  await expect(page.getByText('Ожидание слота')).toBeVisible()
+  expect(attempts).toBe(1)
+  for (const [index, delay] of [2000, 4000, 8000].entries()) {
+    const response = page.waitForResponse(item => item.url().endsWith('/api/research/stream') && item.status() === 429)
+    await page.clock.runFor(delay + 100)
+    await (await response).finished()
+    await expect.poll(() => attempts).toBe(index + 2)
+  }
+  const retry = page.getByRole('button', { name: 'Повторить исследование' })
+  await expect(retry).toBeVisible()
+  await page.clock.runFor(30_000)
+  expect(attempts).toBe(4)
+  expect(runs).toHaveLength(0)
+  await retry.click()
+  await expect(page.getByText('Исследование завершено')).toBeVisible()
+  expect(runs).toHaveLength(1)
+
+  await page.reload()
+  await expect(page.getByText('Ожидание слота')).toBeVisible()
+  expect(attempts).toBe(6)
+  await page.clock.runFor(2100)
+  await expect(page.getByText('Исследование завершено')).toBeVisible()
+  expect(attempts).toBe(7)
+  expect(runs).toHaveLength(2)
+})
 
 for (const viewport of [{ width: 1920, height: 1080 }, { width: 1440, height: 900 },
   { width: 1366, height: 768 }, { width: 390, height: 844 }]) {

@@ -204,7 +204,9 @@ class GigaChatLLM:
         try:
             # Все экземпляры адаптера используют один
             # ограничитель параллельных обращений.
-            with GIGACHAT_LIMITER.acquire(timeout) as remaining:
+            lease = (GIGACHAT_LIMITER.acquire(timeout, self.run_control.checkpoint)
+                     if self.run_control is not None else GIGACHAT_LIMITER.acquire(timeout))
+            with lease as remaining:
                 if self.run_control is not None:
                     self.run_control.checkpoint()
 

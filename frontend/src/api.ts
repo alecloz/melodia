@@ -68,14 +68,14 @@ export type ErrorDetails = { status: number; code: string; run_id?: string | nul
 const errorMessages: Record<number, string> = {
   404: 'Запись больше не доступна в этой эпохе.',
   422: 'Не удалось обработать параметры запроса.',
-  429: 'Все агенты заняты другими исследованиями. Повторите попытку через несколько секунд.',
+  429: 'Сервис временно ограничил число запросов. Повторите попытку через несколько секунд.',
   500: 'Сервер не смог обработать запрос.',
   502: 'Сервер Melodia не отвечает.',
   503: 'Сервис исследования сейчас недоступен.',
 }
 
 export class ApiError extends Error {
-  constructor(readonly details: ErrorDetails) {
+  constructor(readonly details: ErrorDetails, readonly retryAfterMs = 0) {
     super(errorMessages[details.status] ?? 'Не удалось выполнить запрос.')
   }
 }
@@ -86,18 +86,24 @@ export function errorText(error: unknown) {
     : 'Связь с сервером прервалась. Проверьте подключение и повторите попытку.'
 }
 
-async function request(path: string, signal: AbortSignal, body?: object): Promise<Response> {
+async function request(
+  path: string, signal: AbortSignal, body?: object,
+  options?: { headers?: Record<string, string>; redirect?: RequestRedirect },
+): Promise<Response> {
   const response = await fetch(`/api/${path}`, {
+    ...options,
     signal,
     ...(body && {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...options?.headers },
       body: JSON.stringify(body),
     }),
   })
   if (!response.ok) {
     const data = await response.json().catch(() => undefined)
-    throw new ApiError(data?.error ?? { status: response.status, code: `HTTP_${response.status}` })
+    const seconds = Number(response.headers.get('Retry-After'))
+    const retryAfterMs = Number.isFinite(seconds) ? Math.min(30, Math.max(0, seconds)) * 1000 : 0
+    throw new ApiError(data?.error ?? { status: response.status, code: `HTTP_${response.status}` }, retryAfterMs)
   }
   return response
 }
@@ -107,6 +113,21 @@ async function json<T>(path: string, signal: AbortSignal, body?: object): Promis
 }
 
 export const health = (signal: AbortSignal) => json<{ status: 'ok' }>('health', signal)
+export type Profile = { name: string; picture: string | null }
+export const getProfile = (signal: AbortSignal) => json<{ user: Profile | null }>('auth/me', signal)
+export const logout = (signal: AbortSignal) => request('auth/logout', signal, {})
+export async function beginGoogleLogin(signal: AbortSignal) {
+  const response = await request('auth/google/login', signal, {}, {
+    headers: { Accept: 'application/json' },
+    redirect: 'error',
+  })
+  const { authorization_url } = await response.json()
+  const url = new URL(authorization_url)
+  if (url.origin !== 'https://accounts.google.com' || url.pathname !== '/o/oauth2/v2/auth') {
+    throw new Error('Invalid Google authorization endpoint')
+  }
+  return url.href
+}
 export const getEras = (signal: AbortSignal) => json<Era[]>('catalog/eras', signal)
 export const getCatalog = (era: Era, signal: AbortSignal) =>
   json<{ recordings: Recording[] }>(`catalog?country_key=${era.country_key}&year=${era.year}`, signal)
@@ -125,6 +146,22 @@ export function parseFrame(frame: string) {
   return lines.length ? { name, data: JSON.parse(lines.join('\n')) } : null
 }
 
+// Keep the admission key across same-tab navigation. It grants no access to research data.
+let researchClient: string | undefined
+function researchClientId() {
+  if (researchClient) return researchClient
+  researchClient = crypto.randomUUID()
+  try {
+    const key = 'melodia-research-client'
+    const saved = sessionStorage.getItem(key)
+    if (saved && /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(saved)) researchClient = saved
+    else sessionStorage.setItem(key, researchClient)
+  } catch {
+    // The per-page key still prevents overlapping calls when storage is unavailable.
+  }
+  return researchClient
+}
+
 export async function researchStream(
   query: ResearchQuery,
   signal: AbortSignal,
@@ -135,7 +172,9 @@ export async function researchStream(
   const matches = (data: ResearchTarget) => classical
     ? data.work_id === query.work_id
     : !data.work_id && data.country_key === query.country_key && data.year === query.year
-  const response = await request(classical ? 'research/classical/stream' : 'research/stream', signal, query)
+  const response = await request(classical ? 'research/classical/stream' : 'research/stream', signal, query, {
+    headers: { 'X-Melodia-Research-Client': researchClientId() },
+  })
   if (!response.body || !response.headers.get('content-type')?.includes('text/event-stream')) {
     throw new Error('Expected SSE response')
   }
