@@ -15,6 +15,22 @@ from backend.app.catalog.repository import (
 
 SEED_DATA = [
     (
+        "kino-1982-sunny-days", "RU", 1982, "Кино", "Солнечные дни",
+        [
+            ("musicologist", "Банк России · Творчество Виктора Цоя",
+             "https://cbr.ru/Content/Document/File/159602/coins_cbr_2023_pr.pdf#page=46",
+             "В Ленинграде в 1981 году сложилась группа, позже названная «Кино». "
+             "В 1982 году она выпустила первый альбом, «45»."),
+            ("musicologist", "MusicBrainz · Первоначальный выпуск «45»",
+             "https://musicbrainz.org/release/c591585d-5ece-4003-af50-6a26b898a831",
+             "Последовательность дорожек первоначального выпуска «45» включает студийную запись «Солнечные дни» 1982 года."),
+            ("historian", "Банк России · Творчество Виктора Цоя",
+             "https://cbr.ru/Content/Document/File/159602/coins_cbr_2023_pr.pdf#page=46",
+             "Летом 1981 года Виктор Цой выступил в ленинградском кафе «Трюм». "
+             "В 1982 году группа «Кино» выпустила дебютный альбом «45»."),
+        ],
+    ),
+    (
         "queen-1975",
         "ENGLAND",
         1975,
@@ -168,10 +184,19 @@ SEED_DATA = [
 ]
 
 
-def seed_catalog(repository: CatalogRepository):
+APPROVED_PLAYBACK = {
+    "kino-1982-sunny-days": [{
+        "provider": "youtube",
+        "embed_url": "https://www.youtube.com/embed/n4VNL7W1Ib4",
+        "source_url": "https://www.youtube.com/watch?v=n4VNL7W1Ib4",
+    }],
+}
+
+
+def seed_catalog(repository: CatalogRepository, entries=SEED_DATA, approved=APPROVED_PLAYBACK):
     """Добавляет стартовые данные без создания дубликатов."""
 
-    for recording_id, country, year, artist, title, materials in SEED_DATA:
+    for recording_id, country, year, artist, title, materials in entries:
         request = EraRequest(
             country_key=country,
             year=year,
@@ -229,6 +254,7 @@ def seed_catalog(repository: CatalogRepository):
             country_key=country,
             release_year=year,
             evidence_ids=evidence_ids,
+            approved_playback=approved.get(recording_id),
         )
 
         existing = {
@@ -241,7 +267,7 @@ def seed_catalog(repository: CatalogRepository):
         elif existing[recording_id] != recording:
             raise ValueError("Recording conflict")
 
-    return len(SEED_DATA)
+    return len(entries)
 
 
 if __name__ == "__main__":

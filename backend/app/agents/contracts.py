@@ -40,6 +40,25 @@ class EraRequest(AgentContract):
     year: Year
 
 
+class ClassicalRequest(AgentContract):
+    work_id: Literal[
+        "moonlight", "eroica", "fifth", "nachtmusik", "symphony40",
+        "magic-flute", "swan-lake", "overture1812", "nutcracker",
+    ]
+
+
+class ClassicalScope(ClassicalRequest):
+    country_key: None = None
+    year: int
+    start_year: int | None = None
+    country: str
+    title: str
+    composer: str
+
+
+ResearchScope = EraRequest | ClassicalScope
+
+
 class Evidence(AgentContract):
     """Материал, используемый для проверки утверждений."""
 
@@ -49,6 +68,12 @@ class Evidence(AgentContract):
     year: Year
     role: Role
     fragment: NonEmptyString
+
+
+class ClassicalEvidence(Evidence):
+    country_key: None = None
+    year: int
+    work_id: str
 
 
 class Claim(AgentContract):

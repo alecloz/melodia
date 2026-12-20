@@ -2,8 +2,9 @@ import sqlite3
 
 from contextlib import closing
 from pathlib import Path
+from typing import Literal
 
-from pydantic import Field, HttpUrl, field_validator
+from pydantic import Field, HttpUrl, field_validator, model_validator
 
 from backend.app.agents.contracts import (
     AgentContract,
@@ -35,6 +36,27 @@ class CatalogSource(AgentContract):
         return value
 
 
+class ApprovedPlayback(AgentContract):
+    provider: Literal["bandcamp", "rutube", "youtube"]
+    embed_url: HttpUrl
+    source_url: HttpUrl
+
+    @model_validator(mode="after")
+    def validate_provider(self):
+        expected = {
+            "bandcamp": ("bandcamp.com", "/EmbeddedPlayer/"),
+            "rutube": ("rutube.ru", "/play/embed/"),
+            "youtube": ("www.youtube.com", "/embed/"),
+        }
+        host, path = expected[self.provider]
+        url = self.embed_url
+        if (url.scheme != "https" or url.host != host or url.port != 443 or url.username or url.password
+                or not (url.path or "").startswith(path)):
+            raise ValueError("Expected an official provider embed URL")
+        CatalogSource.validate_url(self.source_url)
+        return self
+
+
 class CatalogRecording(AgentContract):
     """Музыкальная запись с подтверждающими материалами."""
 
@@ -47,6 +69,7 @@ class CatalogRecording(AgentContract):
     evidence_ids: list[NonEmptyString] = Field(
         min_length=1
     )
+    approved_playback: list[ApprovedPlayback] | None = None
 
 
 class CatalogRepository:
@@ -90,6 +113,11 @@ class CatalogRepository:
 
                 CREATE INDEX IF NOT EXISTS idx_recordings_era
                 ON recordings(country_key, release_year);
+                CREATE TABLE IF NOT EXISTS research_http_cache (
+                    url TEXT PRIMARY KEY,
+                    body TEXT NOT NULL,
+                    expires_at INTEGER NOT NULL
+                );
             """)
 
     def _connect(self):
@@ -101,6 +129,20 @@ class CatalogRepository:
         conn.execute("PRAGMA foreign_keys = ON")
 
         return conn
+
+    def cached_document(self, url: str) -> str | None:
+        with closing(self._connect()) as conn:
+            row = conn.execute(
+                "SELECT body FROM research_http_cache WHERE url = ? AND expires_at > unixepoch()", (url,),
+            ).fetchone()
+        return row[0] if row else None
+
+    def cache_document(self, url: str, body: str) -> None:
+        with closing(self._connect()) as conn, conn:
+            conn.execute("DELETE FROM research_http_cache WHERE expires_at <= unixepoch()")
+            conn.execute(
+                "INSERT OR REPLACE INTO research_http_cache VALUES (?, ?, unixepoch() + 86400)", (url, body),
+            )
 
     def add_source(self, source: CatalogSource):
         with closing(self._connect()) as conn, conn:
@@ -202,6 +244,17 @@ class CatalogRepository:
             CatalogRecording.model_validate_json(row[0])
             for row in rows
         ]
+
+    def list_recorded_eras(self) -> list[EraRequest]:
+        with closing(self._connect()) as conn, conn:
+            rows = conn.execute(
+                """
+                SELECT DISTINCT country_key, release_year
+                FROM recordings
+                ORDER BY country_key, release_year
+                """
+            ).fetchall()
+        return [EraRequest(country_key=country, year=year) for country, year in rows]
 
     def find_evidence(
         self,

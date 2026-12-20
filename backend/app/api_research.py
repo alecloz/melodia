@@ -9,21 +9,22 @@ from uuid import UUID, uuid4
 from pydantic import BaseModel
 
 from backend.app.agents.context import ContextBuilder
-from backend.app.agents.contracts import EraRequest
+from backend.app.agents.contracts import ResearchScope, Role
 from backend.app.agents.factchecker import FactChecker
 from backend.app.agents.gigachat_client import GigaChatLLM
 from backend.app.agents.graph import ResearchOrchestrator, ResearchResult
 from backend.app.agents.llm import LLMClient
 from backend.app.agents.observability import ResearchCancelled, RunControl
 from backend.app.api_contracts import (
-    AgentName, AgentStatus, ContextMetadata, ErrorDetails, ErrorResponse, PublishedClaim,
-    ResearchResponse, SupportingSource, TraceEvent,
+    AgentName, AgentStatus, ContextMaterial, ContextMetadata, ErrorDetails, ErrorResponse, PublishedClaim,
+    ResearchResponse, ResearchTarget, SupportingSource, TraceEvent,
 )
-from backend.app.catalog.repository import CatalogRepository
+from backend.app.catalog.repository import CatalogRepository, CatalogSource
+from backend.app.catalog.research_sources import ResearchLibrary, WikimediaSources
 
 
 logger = logging.getLogger(__name__)
-ModelFactory = Callable[[EraRequest, AgentName], LLMClient]
+ModelFactory = Callable[[ResearchScope, AgentName], LLMClient]
 ResearchOutcome = ResearchResponse | ErrorResponse | None
 EventSink = Callable[[str, BaseModel], None]
 
@@ -46,7 +47,7 @@ def api_error(status: int, run_id: UUID | None = None, *, recording: bool = Fals
     return ErrorResponse(error=ErrorDetails(code=code, message=message, status=status, run_id=run_id))
 
 
-class ResearchStarted(EraRequest):
+class ResearchStarted(ResearchTarget):
     run_id: UUID
 
 
@@ -62,9 +63,10 @@ class ResearchService:
     ):
         self.repository = repository
         self.model_factory = model_factory
+        self.source_provider = WikimediaSources(repository) if model_factory is None else None
         self.slots = BoundedSemaphore(max_concurrent)
 
-    def start(self, era: EraRequest, send: EventSink | None = None) -> ResearchJob | ErrorResponse:
+    def start(self, era: ResearchScope, send: EventSink | None = None) -> ResearchJob | ErrorResponse:
         if not self.slots.acquire(blocking=False):
             return api_error(429)
         run_id = uuid4()
@@ -72,6 +74,7 @@ class ResearchService:
         trace: list[TraceEvent] = []
         contexts: list[ContextMetadata] = []
         event_lock = Lock()
+        target = era.model_dump(include={"country_key", "year", "work_id"})
 
         def observe(entry: dict) -> None:
             if control.cancelled.is_set():
@@ -83,11 +86,15 @@ class ResearchService:
                     run_elapsed_ms=round((monotonic() - started) * 1000),
                     call_count=entry.get("call", 0), diagnostic_code=entry.get("reason"),
                     tool=entry.get("tool"),
+                    prompt_tokens=entry.get("prompt_tokens"),
+                    completion_tokens=entry.get("completion_tokens"),
+                    finish_reason=entry.get("finish_reason"),
+                    provider_stage=entry.get("provider_stage"),
                 )
                 trace.append(event)
                 context = entry.get("context")
                 if context is not None:
-                    contexts.append(ContextMetadata(**era.model_dump(), role=event.role, **context))
+                    contexts.append(ContextMetadata(**target, role=event.role, **context))
                 if send is not None:
                     send(event.event, event)
 
@@ -97,8 +104,8 @@ class ResearchService:
             try:
                 control.checkpoint()
                 if send is not None:
-                    send("research_started", ResearchStarted(run_id=run_id, **era.model_dump()))
-                outcome = self._run(era, run_id, control, trace, contexts, started)
+                    send("research_started", ResearchStarted(run_id=run_id, **target))
+                outcome = self._run(era, target, run_id, control, trace, contexts, started)
             except ResearchCancelled:
                 return None
             except Exception:
@@ -120,7 +127,7 @@ class ResearchService:
         return ResearchJob(control, future)
 
     def _run(
-        self, era: EraRequest, run_id: UUID, control: RunControl,
+        self, era: ResearchScope, target: dict, run_id: UUID, control: RunControl,
         trace: list[TraceEvent], contexts: list[ContextMetadata], started: float,
     ) -> ResearchResponse | ErrorResponse:
         factory = self.model_factory
@@ -130,32 +137,56 @@ class ResearchService:
             except ValueError:
                 return api_error(503, run_id)
 
-            def factory(request: EraRequest, role: AgentName) -> LLMClient:
+            def factory(request: ResearchScope, role: AgentName) -> LLMClient:
                 return live
 
+        library = ResearchLibrary(self.repository, era)
+        if self.source_provider is not None:
+            library.collect(self.source_provider, control)
         checker_model = factory(era, "factchecker")
         graph = ResearchOrchestrator(
-            ContextBuilder(self.repository), lambda role: factory(era, role),
-            factchecker=FactChecker(self.repository, checker_model),
+            ContextBuilder(library), lambda role: factory(era, role),
+            factchecker=FactChecker(library, checker_model),
         )
         result = graph.run(era, control=control)
         control.checkpoint()
         if all(run.result.reason_code in UNAVAILABLE_CODES for run in result.executions.values()):
             return api_error(503, run_id)
 
-        published_claims = self._published_claims(result)
+        materials: dict[Role, dict[str, ContextMaterial]] = {}
+        sources: dict[str, CatalogSource | None] = {}
+        for role in result.executions:
+            materials[role] = {}
+            for evidence in library.find_evidence(era, role):
+                if evidence.source_id not in sources:
+                    sources[evidence.source_id] = library.get_source(evidence.source_id)
+                source = sources[evidence.source_id]
+                if source is not None:
+                    materials[role][evidence.evidence_id] = ContextMaterial(
+                        evidence_id=evidence.evidence_id, fragment=evidence.fragment, source=source,
+                    )
+
+        all_materials = {key: item for role in materials.values() for key, item in role.items()}
+        for context in contexts:
+            available = all_materials if context.role == "factchecker" else materials.get(context.role, {})
+            context.materials = [available[key] for key in context.selected_evidence_ids if key in available]
+
+        published_claims = self._published_claims(result, materials)
         blocked = sum(len(run.result.claims) for run in result.executions.values()) - len(published_claims)
         status = result.status
-        if status == "ok" and (blocked or result.verification_status in {"failed", "partial"}):
+        published_roles = {claim.role for claim in published_claims}
+        if status == "ok" and (
+            result.executions.keys() - published_roles or result.verification_status in {"failed", "partial"}
+        ):
             status = "partial"
 
         selected_ids = set(result.executions["musicologist"].result.recording_ids)
         recordings = [
-            recording for recording in self.repository.find_recordings(era)
+            recording for recording in library.find_recordings(era)
             if recording.recording_id in selected_ids
         ]
         return ResearchResponse(
-            **era.model_dump(), run_id=run_id, mode=checker_model.mode,
+            **target, run_id=run_id, mode=checker_model.mode,
             status=status, verification_status=result.verification_status,
             recordings=recordings, published_claims=published_claims,
             agents=[
@@ -163,31 +194,31 @@ class ResearchService:
                     role=run.result.role, status=run.result.status,
                     diagnostic_code=run.result.reason_code, model_calls=run.model_calls,
                     tool_calls=run.tool_calls,
+                    source_count=len({item.source.source_id for item in materials[run.result.role].values()}),
+                    published_words=sum(len(claim.text.split()) for claim in published_claims if claim.role == run.result.role),
                 )
                 for run in result.executions.values()
             ],
             agent_trace=trace, context_inspector=contexts, model_calls=result.model_calls,
             tool_calls=result.tool_calls, blocked_claims=blocked,
+            verified_claims=sum(item.verification.status == "ok" for item in result.checked_claims),
+            source_count=len({item.source.source_id for item in all_materials.values()}),
+            unavailable_sources=library.unavailable,
             elapsed_ms=round((monotonic() - started) * 1000),
         )
 
-    def _published_claims(self, result: ResearchResult) -> list[PublishedClaim]:
+    def _published_claims(
+        self, result: ResearchResult, materials: dict[Role, dict[str, ContextMaterial]],
+    ) -> list[PublishedClaim]:
         published = []
-        citations = {}
         for claim in result.published_claims:
-            if claim.role not in citations:
-                citations[claim.role] = {}
-                for evidence in self.repository.find_evidence(result.request, claim.role):
-                    source = self.repository.get_source(evidence.source_id)
-                    if source is not None:
-                        citations[claim.role][evidence.evidence_id] = source
-            sources = citations[claim.role]
-            if all(evidence_id in sources for evidence_id in claim.evidence_ids):
+            available = materials[claim.role]
+            if all(evidence_id in available for evidence_id in claim.evidence_ids):
                 published.append(PublishedClaim(
                     claim_id=f"claim-{len(published) + 1}", role=claim.role, text=claim.text,
                     recording_id=claim.recording_id,
                     sources=[
-                        SupportingSource(evidence_id=evidence_id, source=sources[evidence_id])
+                        SupportingSource(evidence_id=evidence_id, source=available[evidence_id].source)
                         for evidence_id in claim.evidence_ids
                     ],
                 ))

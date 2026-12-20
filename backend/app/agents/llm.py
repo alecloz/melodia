@@ -12,12 +12,36 @@ class ToolCall:
 
 
 @dataclass(frozen=True)
+class ModelMetrics:
+    prompt_tokens: int | None = None
+    completion_tokens: int | None = None
+    finish_reason: str | None = None
+    provider_stage: str | None = None
+
+    def trace_fields(self) -> dict:
+        return {key: value for key, value in vars(self).items() if value is not None}
+
+
+class ModelCallError(RuntimeError):
+    """Sanitized provider failure without request details or response bodies."""
+
+    def __init__(
+        self, code: str, *, retry_after: float | None = None, metrics: ModelMetrics | None = None,
+    ):
+        self.code = code
+        self.retry_after = retry_after
+        self.metrics = metrics
+        super().__init__(code)
+
+
+@dataclass(frozen=True)
 class LLMReply:
     """Унифицированный ответ языковой модели."""
 
     content: str = ""
     tool_call: ToolCall | None = None
     state_id: str | None = None
+    metrics: ModelMetrics | None = None
 
 
 class LLMClient(Protocol):

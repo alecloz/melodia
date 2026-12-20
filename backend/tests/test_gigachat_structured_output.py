@@ -5,7 +5,7 @@ from unittest.mock import patch
 
 import pytest
 
-from backend.app.agents.gigachat_client import GigaChatLLM
+from backend.app.agents.gigachat_client import GigaChatLLM, research_result_tool
 
 
 @pytest.fixture
@@ -133,3 +133,23 @@ def test_premature_submission_not_accepted(
 
     assert reply.tool_call is not None
     assert reply.tool_call.name == "submit_result"
+
+
+def test_result_schema_uses_only_the_current_snapshot_and_does_not_leak_between_calls():
+    def schema(evidence_ids, recordings):
+        messages = [{"role": "function", "content": json.dumps({
+            "role": "musicologist",
+            "evidence": [{"evidence_id": key} for key in evidence_ids],
+            "recordings": [{"recording_id": key} for key in recordings],
+        })}]
+        return research_result_tool(messages)["parameters"]["properties"]
+
+    fields = schema(["quoted-id"], ["R1"])
+    claims = fields["claims"]["items"]["properties"]
+    assert claims["evidence_ids"]["items"]["enum"] == ["quoted-id"]
+    assert claims["recording_id"]["enum"] == ["R1"]
+    assert fields["recording_ids"]["items"]["enum"] == ["R1"]
+    empty = schema([], [])
+    assert empty["claims"]["maxItems"] == empty["recording_ids"]["maxItems"] == 0
+    assert "recording_id" not in empty["claims"]["items"]["properties"]
+    assert schema(["new-id"], [])["claims"]["items"]["properties"]["evidence_ids"]["items"]["enum"] == ["new-id"]

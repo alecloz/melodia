@@ -4,7 +4,7 @@ from dataclasses import dataclass
 
 from pydantic import TypeAdapter
 
-from backend.app.agents.contracts import EraRequest, Role
+from backend.app.agents.contracts import ResearchScope, Role
 from backend.app.catalog.repository import CatalogRepository
 
 
@@ -70,15 +70,14 @@ class ContextBuilder:
 
     def build(
         self,
-        request: EraRequest,
+        request: ResearchScope,
         role: Role,
     ) -> ContextSnapshot:
 
         role = TypeAdapter(Role).validate_python(role)
 
         payload = {
-            "country_key": request.country_key,
-            "year": request.year,
+            **request.model_dump(mode="json"),
             "role": role,
             "evidence": [],
             "recordings": [],

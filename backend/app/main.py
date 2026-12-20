@@ -2,6 +2,7 @@ import asyncio
 import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from dataclasses import asdict
 from typing import Annotated
 
 from fastapi import FastAPI, Query, Request
@@ -14,7 +15,7 @@ from starlette.exceptions import HTTPException
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 from starlette.types import Receive, Scope, Send
 
-from backend.app.agents.contracts import EraRequest
+from backend.app.agents.contracts import ClassicalRequest, ClassicalScope, EraRequest, ResearchScope
 from backend.app.agents.observability import RunControl
 from backend.app.api_contracts import (
     CatalogQuery, CatalogResponse, ErrorResponse, HealthResponse,
@@ -22,6 +23,7 @@ from backend.app.api_contracts import (
 )
 from backend.app.api_research import ModelFactory, ResearchService, api_error
 from backend.app.catalog.repository import CatalogRepository
+from backend.app.catalog.classical import WORKS
 from backend.app.catalog.seed import seed_catalog
 from backend.app.music.factory import create_music_service
 from backend.app.music.models import Provider, Track
@@ -173,6 +175,11 @@ def create_app(
         recordings = request.app.state.catalog.find_recordings(selected_era)
         return CatalogResponse(**selected_era.model_dump(), recordings=recordings)
 
+    @app.get("/api/catalog/eras", tags=["Music"], responses=error_responses(500))
+    def catalog_eras(request: Request) -> list[EraRequest]:
+        """List distinct eras with at least one recording in the catalog."""
+        return request.app.state.catalog.list_recorded_eras()
+
     @app.post("/api/research", tags=["Research"], responses=error_responses(422, 429, 500, 503))
     async def research(era: EraRequest, request: Request) -> ResearchResponse:
         """Run five research agents, verify their findings and return the publishable result."""
@@ -206,6 +213,16 @@ def create_app(
     )
     async def stream(era: EraRequest, request: Request):
         """Stream progress using a POST body. Read incrementally with fetch or curl --no-buffer."""
+        return start_stream(era, request)
+
+    @app.post("/api/research/classical/stream", tags=["Research"], status_code=200, response_class=ResearchStream,
+              responses=error_responses(422, 429, 500))
+    async def classical_stream(selection: ClassicalRequest, request: Request):
+        work = WORKS[selection.work_id]
+        scope = ClassicalScope(work_id=selection.work_id, **asdict(work))
+        return start_stream(scope, request)
+
+    def start_stream(era: ResearchScope, request: Request):
         loop = asyncio.get_running_loop()
         messages: asyncio.Queue[tuple[str, BaseModel]] = asyncio.Queue()
 
@@ -236,10 +253,17 @@ def create_app(
         )
         if recording is None:
             return error_json(api_error(404, recording=True))
-        track = Track(title=recording.title, artist=recording.artist, release_year=recording.release_year)
-        candidates = _playback_candidates(
-            request.app.state.music, track, {Provider(provider) for provider in body.excluded_providers},
-        )
+        if recording.approved_playback is None:
+            track = Track(title=recording.title, artist=recording.artist, release_year=recording.release_year)
+            candidates = _playback_candidates(
+                request.app.state.music, track, {Provider(provider) for provider in body.excluded_providers},
+            )
+        else:
+            candidates = [
+                PlaybackCandidate(**source.model_dump(), media_type="audio" if source.provider == "bandcamp" else "video")
+                for provider in ("bandcamp", "rutube", "youtube") if provider not in body.excluded_providers
+                for source in recording.approved_playback if source.provider == provider
+            ]
         return PlaybackResponse(
             recording_id=recording.recording_id, title=recording.title, artist=recording.artist,
             status="candidates_found" if candidates else "unavailable", sources=candidates,

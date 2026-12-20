@@ -1,18 +1,24 @@
 import os
 import sys
 import json
+import math
 
+from copy import deepcopy
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import httpx
 
 from dotenv import load_dotenv
 from gigachat import GigaChat
+from gigachat.exceptions import LengthFinishReasonError, RateLimitError, ResponseError
 from gigachat.models import Chat
 
 from backend.app.agents.concurrency import GIGACHAT_LIMITER
 from backend.app.agents.llm import (
     LLMReply,
+    ModelCallError,
+    ModelMetrics,
     ToolCall,
 )
 
@@ -61,6 +67,7 @@ RESULT_TOOL = {
                         },
                         "evidence_ids": {
                             "type": "array",
+                            "minItems": 1,
                             "items": {
                                 "type": "string",
                             },
@@ -91,10 +98,46 @@ RESULT_TOOL = {
 }
 
 
+def research_result_tool(messages: list[dict]) -> dict:
+    """Constrain the final function to the last snapshot actually sent to the model."""
+    snapshot = json.loads(next(msg["content"] for msg in reversed(messages) if msg["role"] == "function"))
+    tool = deepcopy(RESULT_TOOL)
+    fields = tool["parameters"]["properties"]
+    evidence_ids = [item["evidence_id"] for item in snapshot.get("evidence", [])]
+    recording_ids = [item["recording_id"] for item in snapshot.get("recordings", [])]
+    claim_fields = fields["claims"]["items"]["properties"]
+    if "evidence" in snapshot:
+        if evidence_ids:
+            claim_fields["evidence_ids"]["items"]["enum"] = evidence_ids
+        else:
+            fields["claims"]["maxItems"] = 0
+    if "recordings" in snapshot:
+        if recording_ids:
+            fields["recording_ids"]["items"]["enum"] = recording_ids
+            claim_fields["recording_id"] = {"type": "string", "enum": recording_ids}
+        else:
+            fields["recording_ids"]["maxItems"] = 0
+    if snapshot.get("role"):
+        fields["role"]["enum"] = [snapshot["role"]]
+        claim_fields["role"]["enum"] = [snapshot["role"]]
+    return tool
+
+
+def _metrics(response) -> ModelMetrics:
+    usage = getattr(response, "usage", None)
+    reason = getattr(response.choices[0], "finish_reason", None) if response.choices else None
+    return ModelMetrics(
+        prompt_tokens=getattr(usage, "prompt_tokens", None),
+        completion_tokens=getattr(usage, "completion_tokens", None),
+        finish_reason=reason if reason in {"stop", "function_call", "length", "error", "blacklist"} else None,
+    )
+
+
 class GigaChatLLM:
     """Адаптер реальной модели GigaChat."""
 
     mode = "live"
+    supports_result_repair = True
 
     def __init__(
         self,
@@ -141,7 +184,7 @@ class GigaChatLLM:
         function_call = "auto" if tools else "none"
 
         if has_tool_result:
-            request_tools.append(RESULT_TOOL)
+            request_tools.append(research_result_tool(messages))
 
             function_call = {
                 "name": "submit_result",
@@ -151,7 +194,7 @@ class GigaChatLLM:
                 "role": "user",
                 "content": (
                     "Submit your final result using submit_result. "
-                    "Write factual claims in Russian. "
+                    "Cover the distinct evidenced facts in Russian in narrative order. "
                     "Use exact evidence IDs from the search result. "
                     "Use empty status if no evidence is available. "
                     "Do not invent facts or identifiers."
@@ -186,7 +229,33 @@ class GigaChatLLM:
 
         except httpx.TimeoutException:
             raise TimeoutError("MODEL_TIMEOUT") from None
+        except LengthFinishReasonError as error:
+            raise ModelCallError("MODEL_OUTPUT_LIMIT", metrics=_metrics(error.completion)) from None
+        except ResponseError as error:
+            status = error.status_code
+            stage = "auth" if "oauth" in urlsplit(str(error.url)).path.casefold() else "chat"
+            delay = None
+            if 500 <= status < 600 or status == 408:
+                delay = 0.5
+            elif isinstance(error, RateLimitError):
+                requested = error.retry_after
+                if math.isfinite(requested) and requested > 0:
+                    delay = requested
+            raise ModelCallError(
+                f"MODEL_HTTP_{status}", retry_after=delay, metrics=ModelMetrics(provider_stage=stage),
+            ) from None
+        except httpx.TransportError:
+            raise ModelCallError("MODEL_TRANSPORT", retry_after=0.5) from None
 
+        if not response.choices:
+            raise ModelCallError("MODEL_INVALID_RESPONSE", retry_after=0)
+        metrics = _metrics(response)
+        if metrics.finish_reason == "length":
+            raise ModelCallError("MODEL_OUTPUT_LIMIT", metrics=metrics)
+        if metrics.finish_reason == "error":
+            raise ModelCallError("MODEL_INVALID_RESPONSE", retry_after=0, metrics=metrics)
+        if metrics.finish_reason == "blacklist":
+            raise ModelCallError("MODEL_CONTENT_FILTER", metrics=metrics)
         message = response.choices[0].message
 
         tool_call = None
@@ -196,8 +265,13 @@ class GigaChatLLM:
             name = message.function_call.name
             arguments = message.function_call.arguments
 
-            if isinstance(arguments, str):
-                arguments = json.loads(arguments)
+            try:
+                if isinstance(arguments, str):
+                    arguments = json.loads(arguments)
+                if not isinstance(arguments, dict):
+                    raise ValueError("function arguments must be an object")
+            except ValueError:
+                raise ModelCallError("MODEL_INVALID_RESPONSE", retry_after=0, metrics=metrics) from None
 
             if name == "submit_result" and has_tool_result:
                 result = dict(arguments)
@@ -209,7 +283,8 @@ class GigaChatLLM:
                     content=json.dumps(
                         result,
                         ensure_ascii=False,
-                    )
+                    ),
+                    metrics=metrics,
                 )
 
             tool_call = ToolCall(
@@ -227,4 +302,5 @@ class GigaChatLLM:
             content=message.content or "",
             tool_call=tool_call,
             state_id=str(state_id) if state_id else None,
+            metrics=metrics,
         )

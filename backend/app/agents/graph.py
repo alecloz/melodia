@@ -6,7 +6,7 @@ from langgraph.graph import StateGraph, START, END
 from langgraph.runtime import Runtime
 
 from backend.app.agents.context import ContextBuilder
-from backend.app.agents.contracts import Claim, EraRequest, Role, RoleResult, Verdict
+from backend.app.agents.contracts import Claim, ResearchScope, Role, RoleResult, Verdict
 from backend.app.agents.factchecker import (
     FactChecker,
     VerificationResult,
@@ -103,7 +103,7 @@ class CheckedClaim:
 class ResearchState(TypedDict, total=False):
     """Общее состояние графа исследования."""
 
-    request: EraRequest
+    request: ResearchScope
 
     executions: Annotated[
         dict[str, AgentExecution],
@@ -119,7 +119,7 @@ class ResearchState(TypedDict, total=False):
 class ResearchResult:
     """Результат исследования и проверки утверждений."""
 
-    request: EraRequest
+    request: ResearchScope
     status: str
     executions: dict[str, AgentExecution]
 
@@ -384,7 +384,7 @@ class ResearchOrchestrator:
             "checked_claims": checked,
         }
 
-    def run(self, request: EraRequest, *, control: RunControl | None = None) -> ResearchResult:
+    def run(self, request: ResearchScope, *, control: RunControl | None = None) -> ResearchResult:
 
         state = self.graph.invoke(
             {

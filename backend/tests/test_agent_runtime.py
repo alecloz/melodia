@@ -10,6 +10,7 @@ from backend.app.agents.contracts import (
 from backend.app.agents.llm import (
     FakeLLM,
     LLMReply,
+    ModelCallError,
     ToolCall,
 )
 
@@ -94,6 +95,38 @@ def test_unknown_evidence(registry):
     assert execution.result.status == "invalid"
     assert execution.result.reason_code == "UNKNOWN_EVIDENCE"
     assert execution.result.claims == []
+
+
+def test_repair_revalidates_exact_references_and_does_not_guess_a_replacement(registry):
+    llm = FakeLLM([tool_reply(), answer_reply("other-role"), answer_reply("still-invalid")])
+    llm.supports_result_repair = True
+    execution = AgentHarness(llm).run(registry)
+    assert execution.model_calls == 3 and execution.tool_calls == 1
+    assert execution.result.reason_code == "UNKNOWN_EVIDENCE" and execution.result.claims == []
+
+    llm = FakeLLM([tool_reply(), answer_reply("typo"), answer_reply()])
+    llm.supports_result_repair = True
+    execution = AgentHarness(llm).run(registry)
+    assert execution.model_calls == 3 and execution.result.status == "ok"
+    assert execution.result.claims[0].evidence_ids == ["queen-1975-E1"]
+
+
+def test_transient_failure_has_one_retry_within_the_original_call_budget(registry):
+    class Transient(FakeLLM):
+        failures = 0
+
+        def complete(self, *args, **kwargs):
+            if self.failures < 1:
+                self.failures += 1
+                raise ModelCallError("MODEL_HTTP_503", retry_after=0)
+            return super().complete(*args, **kwargs)
+
+    execution = AgentHarness(Transient([tool_reply(), answer_reply()]), max_model_calls=3).run(registry)
+    assert execution.model_calls == 3 and execution.result.status == "ok"
+    assert execution.trace[2]["reason"] == "MODEL_HTTP_503"
+
+    execution = AgentHarness(Transient([]), max_model_calls=1).run(registry)
+    assert execution.model_calls == 1 and execution.result.reason_code == "MODEL_HTTP_503"
 
 
 def test_response_without_tool(registry):
