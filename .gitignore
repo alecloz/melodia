@@ -1,6 +1,7 @@
 # Секреты и локальные настройки
 .env
 .env.*
+!.env.example
 *.env
 .envrc
 .secrets

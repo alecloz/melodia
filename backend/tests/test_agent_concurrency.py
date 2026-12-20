@@ -4,6 +4,7 @@ from threading import Barrier, Lock, Event
 import pytest
 
 from backend.app.agents.concurrency import RequestLimiter
+from backend.app.agents.observability import ResearchCancelled, RunControl
 
 
 @pytest.mark.parametrize("limit", [0, -1, True, 1.5])
@@ -77,6 +78,32 @@ def test_queue_timeout():
         ):
             with limiter.acquire(timeout=0.05):
                 pytest.fail("Unexpected permission")
+
+
+def test_cancelled_waiter_exits_while_another_network_call_keeps_its_permit():
+    limiter = RequestLimiter()
+    control = RunControl(lambda _: None)
+    entered = Event()
+
+    def checkpoint():
+        entered.set()
+        control.checkpoint()
+
+    def wait_for_permit():
+        with limiter.acquire(timeout=5, checkpoint=checkpoint):
+            pytest.fail("Cancelled waiter must not get a permit")
+
+    with ThreadPoolExecutor(1) as pool, limiter.acquire(timeout=5):
+        waiter = pool.submit(wait_for_permit)
+        assert entered.wait(1)
+        control.cancelled.set()
+        with pytest.raises(ResearchCancelled):
+            waiter.result(timeout=2)
+        with pytest.raises(TimeoutError), limiter.acquire(timeout=0.01):
+            pytest.fail("The original permit must still be held")
+
+    with limiter.acquire(timeout=1) as remaining:
+        assert remaining > 0
 
 
 def test_permission_released_after_exception():

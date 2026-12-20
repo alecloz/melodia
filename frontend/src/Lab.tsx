@@ -147,18 +147,26 @@ function Journal({ entries }: { entries: JournalEntry[] }) {
   </div>
 }
 
+function ResearchWaiting({ waiting, retry }: { waiting: NonNullable<Investigation['waiting']>; retry: () => void }) {
+  return <div className="lab-stage">
+    <p>{waiting === 'retrying' ? 'Слот исследования занят. Повторим запрос автоматически.'
+      : 'Слот исследования пока занят. Повторите запрос, когда он освободится.'}</p>
+    {waiting === 'manual' && <button className="outline-button" type="button" onClick={retry}>Повторить исследование</button>}
+  </div>
+}
+
 export function Lab({ subject, investigation, current, media, retry, mediaOnly = false }: {
   subject: Era | ClassicalWork; investigation: Investigation; current?: Recording; media: ReactNode; retry: () => void; mediaOnly?: boolean
 }) {
   const [tab, setTab] = useState<Tab>('results')
   const tabButtons = useRef<Partial<Record<Tab, HTMLButtonElement | null>>>({})
-  const { entries, error, result, trace } = investigation
-  const running = !error && !result
+  const { entries, error, result, trace, waiting } = investigation
+  const running = !error && !result && !waiting
   const done = new Set(trace.filter(entry => entry.event === 'agent_finished').map(entry => entry.role))
   const active = roles.filter(role => !done.has(role) && trace.some(entry => entry.role === role && entry.event === 'agent_started'))
   const verification = trace.some(entry => entry.event === 'verification_started')
   const failed = !!error || result?.status === 'failed'
-  const status = failed ? 'Ошибка исследования' : running ? 'В процессе исследования'
+  const status = waiting ? 'Ожидание слота' : failed ? 'Ошибка исследования' : running ? 'В процессе исследования'
     : result?.status === 'ok' ? 'Исследование завершено' : statuses[result?.status ?? ''] ?? 'Нет результатов'
   const work = 'id' in subject ? subject : null
   const title = 'country_key' in subject
@@ -180,7 +188,8 @@ export function Lab({ subject, investigation, current, media, retry, mediaOnly =
       </div>
       {work && <p className="classic-period">{work.composer} · {work.country} · {work.period ?? work.year}</p>}
       <progress className={tone} aria-label="Прогресс исследования" max={roles.length}
-        value={running ? (done.size && !verification ? done.size : undefined) : roles.length} />
+        value={waiting ? 0 : running ? (done.size && !verification ? done.size : undefined) : roles.length} />
+      {waiting && <ResearchWaiting waiting={waiting} retry={retry} />}
       {running && <p className="lab-stage">{stage}{done.size > 0 && ` · ${done.size} из ${roles.length} агентов завершили работу`}</p>}
       {failed && <div className="lab-error" role="alert">
         <p>{error || 'Агенты завершили работу с ошибкой.'}</p>
@@ -213,8 +222,8 @@ export function Lab({ subject, investigation, current, media, retry, mediaOnly =
   </aside>
 }
 
-export function ExpandedLab({ investigation }: { investigation: Investigation }) {
-  const { result, trace, runId, diagnostic, error } = investigation
+export function ExpandedLab({ investigation, retry }: { investigation: Investigation; retry: () => void }) {
+  const { result, trace, runId, diagnostic, error, waiting } = investigation
   const rows = result?.agent_trace ?? trace
   const stats = [
     ['Длительность', result ? duration(result.elapsed_ms) : noData],
@@ -230,6 +239,7 @@ export function ExpandedLab({ investigation }: { investigation: Investigation })
       <h1>AI Lab</h1>
       <p className="muted run-id">Run ID · <code>{runId || noData}</code></p>
       {error && <p className="inline-error">{error} {diagnostic && <code>{diagnostic}</code>}</p>}
+      {waiting && <ResearchWaiting waiting={waiting} retry={retry} />}
     </header>
     <dl className="metric-grid">
       {stats.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}

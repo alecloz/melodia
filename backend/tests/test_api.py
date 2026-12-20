@@ -3,6 +3,7 @@ import json
 from concurrent.futures import ThreadPoolExecutor
 from threading import Event, Lock
 from unittest.mock import Mock
+from uuid import uuid4
 
 import pytest
 from fastapi.testclient import TestClient
@@ -153,6 +154,7 @@ def test_health_and_swagger_do_not_call_model(client, components):
     assert set(schema["paths"]) == {
         "/api/health", "/api/catalog", "/api/catalog/eras", "/api/research",
         "/api/research/stream", "/api/research/classical/stream", "/api/playback",
+        "/api/auth/google/login", "/api/auth/google/callback", "/api/auth/me", "/api/auth/logout",
     }
     stream = schema["paths"]["/api/research/stream"]["post"]["responses"]
     assert set(stream["200"]["content"]) == {"text/event-stream"}
@@ -454,6 +456,7 @@ def test_sse_disconnect_keeps_slot_until_inflight_calls_return(components):
     repo, music, models = components
     release = Event()
     entered = [Event() for _ in ACTIVE_ROLES]
+    client_id = uuid4()
     models.gates = {("ENGLAND", role): (event, release) for role, event in zip(ACTIVE_ROLES, entered)}
     app = create_app(repository=repo, music_service=music, model_factory=models, max_researches=1)
 
@@ -463,7 +466,8 @@ def test_sse_disconnect_keeps_slot_until_inflight_calls_return(components):
             "type": "http", "asgi": {"version": "3.0", "spec_version": "2.4"},
             "http_version": "1.1", "method": "POST", "scheme": "http",
             "path": "/api/research/stream", "query_string": b"", "root_path": "",
-            "headers": [(b"host", b"localhost"), (b"content-type", b"application/json")],
+            "headers": [(b"host", b"localhost"), (b"content-type", b"application/json"),
+                        (b"x-melodia-research-client", str(client_id).encode())],
         }
         incoming = asyncio.Queue()
         incoming.put_nowait({"type": "http.request", "body": body})
@@ -490,6 +494,61 @@ def test_sse_disconnect_keeps_slot_until_inflight_calls_return(components):
     assert len(models.instances) == 6
     assert all(model.calls == (0 if role == "factchecker" else 1)
                for _, role, model in models.instances)
+
+    async def restart():
+        job = app.state.research.start(EraRequest(**USA), client_id=client_id)
+        outcome = await asyncio.wait_for(asyncio.shield(job.result), 5)
+        assert outcome.country_key == "US"
+
+    asyncio.run(restart())
+    assert len(models.started) == 2
+
+
+@pytest.mark.parametrize("failure", ["exception", "timeout"])
+def test_research_slot_and_tab_key_are_released_after_worker_failure(client, components, monkeypatch, failure):
+    models = components[2]
+    headers = {"X-Melodia-Research-Client": str(uuid4())}
+
+    class TimedOutModel(FakeLLM):
+        def complete(self, *args, **kwargs):
+            raise TimeoutError("fixture")
+
+    def fail(era, role):
+        if failure == "exception":
+            raise RuntimeError("fixture")
+        return models(era, role) if role == "factchecker" else TimedOutModel([])
+
+    service = client.app.state.research
+    with monkeypatch.context() as patch:
+        patch.setattr(service, "model_factory", fail)
+        response = client.post("/api/research/stream", json=ENGLAND, headers=headers)
+        expected = 500 if failure == "exception" else 503
+        assert terminal_events(sse_events(response))[-1][1]["error"]["status"] == expected
+
+    recovered = client.post("/api/research/stream", json=ENGLAND, headers=headers)
+    assert terminal_events(sse_events(recovered))[-1][0] == "research_finished"
+
+
+def test_same_tab_cannot_start_another_worker_while_its_previous_stream_drains(client, components):
+    models = components[2]
+    entered, release = Event(), Event()
+    models.gates = {("ENGLAND", "historian"): (entered, release)}
+    headers = {"X-Melodia-Research-Client": str(uuid4())}
+    with ThreadPoolExecutor(1) as pool:
+        first = pool.submit(client.post, "/api/research/stream", json=ENGLAND, headers=headers)
+        try:
+            assert entered.wait(5)
+            duplicate = client.post("/api/research/stream", json=USA, headers=headers)
+            assert duplicate.status_code == 429
+            assert duplicate.json()["error"]["code"] == "RESEARCH_IN_PROGRESS"
+            assert duplicate.headers["retry-after"] == "2"
+            assert len(models.started) == 1
+        finally:
+            release.set()
+        assert terminal_events(sse_events(first.result()))[-1][0] == "research_finished"
+
+    assert terminal_events(sse_events(client.post("/api/research/stream", json=USA, headers=headers)))[-1][0] == "research_finished"
+    assert len(models.started) == 2
 
 
 def test_cors_is_local_and_rebinding_host_is_denied(client):

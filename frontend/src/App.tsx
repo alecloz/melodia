@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { FlaskConical, Layers, MapPin, Sparkles } from 'lucide-react'
 import { health } from './api'
 import { Classics } from './Classics'
+import { Account } from './Account'
 import { ExpandedLab, Lab } from './Lab'
 import { Map } from './Map'
 import { EraMedia } from './Media'
@@ -19,7 +20,7 @@ function Logo() {
 export function App() {
   const [view, setView] = useState<View>('map')
   const [offline, setOffline] = useState(false)
-  const state = useEra()
+  const state = useEra(view !== 'classics')
   useEffect(() => {
     let controller: AbortController
     const check = () => {
@@ -59,14 +60,14 @@ export function App() {
           <Sparkles /> Melodia AI <small>Скоро</small>
         </button>
         <span className="nav-divider" aria-hidden="true" />
-        <button type="button" className="profile" disabled aria-label="Профиль, вход пока недоступен" title="Вход в профиль пока недоступен">A</button>
+        <Account />
       </div>
     </header>
     <main className={`workspace ${view === 'lab' ? 'lab-workspace' : ''}`}>
       {view === 'classics' ? <Classics onBack={() => setView('map')} /> : <>
         {view === 'map' ? <Map era={state.era} onChoose={state.choose} onRandom={state.chooseRandom}
           randomBusy={state.randomBusy} randomError={state.randomError} onClassics={() => setView('classics')} />
-          : <ExpandedLab investigation={state.investigation} />}
+          : <ExpandedLab investigation={state.investigation} retry={state.retryResearch} />}
         <Lab subject={state.era} investigation={state.investigation} current={state.selected} retry={state.retryResearch} mediaOnly={view === 'lab'}
           media={<EraMedia era={state.era} recordings={state.recordings} selected={state.selected} onSelect={state.setRecordingId}
             catalogError={state.catalogError} retryCatalog={state.retryCatalog} />} />

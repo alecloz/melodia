@@ -40,10 +40,14 @@ ERRORS = {
 UNAVAILABLE_CODES = {"MODEL_INIT_ERROR", "MODEL_INIT_TIMEOUT", "MODEL_ERROR", "MODEL_TIMEOUT"}
 
 
-def api_error(status: int, run_id: UUID | None = None, *, recording: bool = False) -> ErrorResponse:
+def api_error(
+    status: int, run_id: UUID | None = None, *, recording: bool = False, duplicate: bool = False,
+) -> ErrorResponse:
     code, message = ERRORS.get(status, ("HTTP_ERROR", "The request could not be completed."))
     if recording:
         code, message = "RECORDING_NOT_FOUND", "The recording was not found in the selected era."
+    if duplicate:
+        code, message = "RESEARCH_IN_PROGRESS", "This tab still has a research run in progress."
     return ErrorResponse(error=ErrorDetails(code=code, message=message, status=status, run_id=run_id))
 
 
@@ -65,16 +69,17 @@ class ResearchService:
         self.model_factory = model_factory
         self.source_provider = WikimediaSources(repository) if model_factory is None else None
         self.slots = BoundedSemaphore(max_concurrent)
+        self.active_clients: set[UUID] = set()
+        self.admission_lock = Lock()
 
-    def start(self, era: ResearchScope, send: EventSink | None = None) -> ResearchJob | ErrorResponse:
-        if not self.slots.acquire(blocking=False):
-            return api_error(429)
+    def start(
+        self, era: ResearchScope, send: EventSink | None = None, *, client_id: UUID | None = None,
+    ) -> ResearchJob | ErrorResponse:
         run_id = uuid4()
         started = monotonic()
         trace: list[TraceEvent] = []
         contexts: list[ContextMetadata] = []
         event_lock = Lock()
-        target = era.model_dump(include={"country_key", "year", "work_id"})
 
         def observe(entry: dict) -> None:
             if control.cancelled.is_set():
@@ -100,6 +105,12 @@ class ResearchService:
 
         control = RunControl(observe)
 
+        def release_slot() -> None:
+            with self.admission_lock:
+                if client_id is not None:
+                    self.active_clients.remove(client_id)
+                self.slots.release()
+
         def work() -> ResearchOutcome:
             try:
                 control.checkpoint()
@@ -112,17 +123,26 @@ class ResearchService:
                 logger.error("Research failed with INTERNAL_ERROR (run_id=%s)", run_id)
                 outcome = api_error(500, run_id)
             finally:
-                self.slots.release()
+                release_slot()
 
             if send is not None and not control.cancelled.is_set():
                 name = "error" if isinstance(outcome, ErrorResponse) else "research_finished"
                 send(name, outcome)
             return outcome
 
+        with self.admission_lock:
+            if client_id in self.active_clients:
+                return api_error(429, duplicate=True)
+            if not self.slots.acquire(blocking=False):
+                return api_error(429)
+            if client_id is not None:
+                self.active_clients.add(client_id)
+
         try:
+            target = era.model_dump(include={"country_key", "year", "work_id"})
             future = asyncio.get_running_loop().run_in_executor(None, work)
         except Exception:
-            self.slots.release()
+            release_slot()
             raise
         return ResearchJob(control, future)
 
@@ -143,6 +163,7 @@ class ResearchService:
         library = ResearchLibrary(self.repository, era)
         if self.source_provider is not None:
             library.collect(self.source_provider, control)
+        control.checkpoint()
         checker_model = factory(era, "factchecker")
         graph = ResearchOrchestrator(
             ContextBuilder(library), lambda role: factory(era, role),

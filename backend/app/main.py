@@ -4,16 +4,17 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from dataclasses import asdict
 from typing import Annotated
+from uuid import UUID
 
-from fastapi import FastAPI, Query, Request
+from fastapi import FastAPI, Header, Query, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse, StreamingResponse
+from fastapi.responses import JSONResponse, Response, StreamingResponse
 from fastapi.routing import APIRoute
 from pydantic import BaseModel, HttpUrl, ValidationError
 from starlette.exceptions import HTTPException
 from starlette.middleware.trustedhost import TrustedHostMiddleware
-from starlette.types import Receive, Scope, Send
+from starlette.types import ASGIApp, Receive, Scope, Send
 
 from backend.app.agents.contracts import ClassicalRequest, ClassicalScope, EraRequest, ResearchScope
 from backend.app.agents.observability import RunControl
@@ -22,6 +23,8 @@ from backend.app.api_contracts import (
     PlaybackCandidate, PlaybackRequest, PlaybackResponse, ResearchResponse,
 )
 from backend.app.api_research import ModelFactory, ResearchService, api_error
+from backend.app.auth import LOOPBACK, AuthSettings, GoogleOIDC, register_auth_routes
+from backend.app.auth_store import AuthStore
 from backend.app.catalog.repository import CatalogRepository
 from backend.app.catalog.classical import WORKS
 from backend.app.catalog.seed import seed_catalog
@@ -31,6 +34,7 @@ from backend.app.music.service import MusicService
 
 
 logger = logging.getLogger(__name__)
+ResearchClient = Annotated[UUID | None, Header(alias="X-Melodia-Research-Client")]
 ERROR_DESCRIPTIONS = {
     404: "Recording absent from the requested era",
     422: "Invalid request",
@@ -48,6 +52,8 @@ def error_responses(*statuses: int) -> dict:
 
 
 def error_json(response: ErrorResponse, headers: dict | None = None) -> JSONResponse:
+    if response.error.status == 429:
+        headers = {"Retry-After": "2", **(headers or {})}
     return JSONResponse(response.model_dump(mode="json"), response.error.status, headers=headers)
 
 
@@ -65,6 +71,17 @@ class SafeApiRoute(APIRoute):
                 return error_json(api_error(500))
 
         return route
+
+
+class RequireHTTPS:
+    def __init__(self, app: ASGIApp):
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] == "http" and scope["scheme"] != "https":
+            await Response(status_code=403, headers={"Cache-Control": "no-store"})(scope, receive, send)
+            return
+        await self.app(scope, receive, send)
 
 
 class ResearchStream(StreamingResponse):
@@ -130,9 +147,16 @@ def create_app(
     music_service: MusicService | None = None,
     model_factory: ModelFactory | None = None,
     max_researches: int = 2,
+    auth_settings: AuthSettings | None = None,
+    google_oidc: GoogleOIDC | None = None,
 ) -> FastAPI:
     if type(max_researches) is not int or max_researches < 1:
         raise ValueError("Expected a positive research limit")
+
+    auth = auth_settings if auth_settings is not None else AuthSettings.from_env()
+    google = google_oidc
+    if google is None and auth.client_id and auth.client_secret:
+        google = GoogleOIDC(auth)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -143,6 +167,8 @@ def create_app(
         app.state.catalog = catalog
         app.state.music = music_service if music_service is not None else create_music_service()
         app.state.research = ResearchService(catalog, model_factory, max_researches)
+        if google is not None:
+            app.state.auth_store = AuthStore(auth.db_path)
         yield
 
     app = FastAPI(title="Melodia API", version="0.8.0", lifespan=lifespan, redoc_url=None)
@@ -151,9 +177,14 @@ def create_app(
         CORSMiddleware,
         allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
         allow_methods=["GET", "POST"],
-        allow_headers=["Content-Type"],
+        allow_headers=["Content-Type", "X-Melodia-Research-Client"],
+        expose_headers=["Retry-After"],
     )
-    app.add_middleware(TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1"])
+    if auth.environment == "production":
+        app.add_middleware(RequireHTTPS)
+    hosts = [auth.host] if auth.environment == "production" else [*LOOPBACK, auth.host]
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=hosts, www_redirect=False)
+    register_auth_routes(app, auth, google)
 
     @app.exception_handler(RequestValidationError)
     async def invalid_request(request: Request, error: RequestValidationError):
@@ -181,15 +212,26 @@ def create_app(
         return request.app.state.catalog.list_recorded_eras()
 
     @app.post("/api/research", tags=["Research"], responses=error_responses(422, 429, 500, 503))
-    async def research(era: EraRequest, request: Request) -> ResearchResponse:
+    async def research(era: EraRequest, request: Request, research_client: ResearchClient = None) -> ResearchResponse:
         """Run five research agents, verify their findings and return the publishable result."""
-        job = request.app.state.research.start(era)
+        job = request.app.state.research.start(era, client_id=research_client)
         if isinstance(job, ErrorResponse):
             return error_json(job)
+
+        async def watch_disconnect() -> None:
+            while (await request.receive())["type"] != "http.disconnect":
+                pass
+
+        disconnected = asyncio.create_task(watch_disconnect())
         try:
-            outcome = await asyncio.shield(job.result)
+            await asyncio.wait((job.result, disconnected), return_when=asyncio.FIRST_COMPLETED)
+            if not job.result.done():
+                return Response(status_code=499)
+            outcome = job.result.result()
         finally:
             job.control.cancelled.set()
+            disconnected.cancel()
+            await asyncio.gather(disconnected, return_exceptions=True)
         if isinstance(outcome, ErrorResponse):
             return error_json(outcome)
         if outcome is None:
@@ -211,25 +253,25 @@ def create_app(
             **error_responses(422, 429, 500),
         },
     )
-    async def stream(era: EraRequest, request: Request):
+    async def stream(era: EraRequest, request: Request, research_client: ResearchClient = None):
         """Stream progress using a POST body. Read incrementally with fetch or curl --no-buffer."""
-        return start_stream(era, request)
+        return start_stream(era, request, research_client)
 
     @app.post("/api/research/classical/stream", tags=["Research"], status_code=200, response_class=ResearchStream,
               responses=error_responses(422, 429, 500))
-    async def classical_stream(selection: ClassicalRequest, request: Request):
+    async def classical_stream(selection: ClassicalRequest, request: Request, research_client: ResearchClient = None):
         work = WORKS[selection.work_id]
         scope = ClassicalScope(work_id=selection.work_id, **asdict(work))
-        return start_stream(scope, request)
+        return start_stream(scope, request, research_client)
 
-    def start_stream(era: ResearchScope, request: Request):
+    def start_stream(era: ResearchScope, request: Request, research_client: UUID | None):
         loop = asyncio.get_running_loop()
         messages: asyncio.Queue[tuple[str, BaseModel]] = asyncio.Queue()
 
         def send(name: str, data: BaseModel) -> None:
             loop.call_soon_threadsafe(messages.put_nowait, (name, data))
 
-        job = request.app.state.research.start(era, send)
+        job = request.app.state.research.start(era, send, client_id=research_client)
         if isinstance(job, ErrorResponse):
             return error_json(job)
 
