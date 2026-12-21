@@ -189,23 +189,41 @@ APPROVED_PLAYBACK = {
         "provider": "youtube",
         "embed_url": "https://www.youtube.com/embed/n4VNL7W1Ib4",
         "source_url": "https://www.youtube.com/watch?v=n4VNL7W1Ib4",
+        "verification": "playback_verified",
+        "checked_on": "2026-12-21",
+        "checked_region": "test network (region unreported)",
+    }],
+    "mumiy-1997": [{
+        "provider": "bandcamp",
+        "embed_url": "https://bandcamp.com/EmbeddedPlayer/v=2/track=322020925/size=large/tracklist=false/artwork=small/",
+        "source_url": "https://mumiytroll.bandcamp.com/track/2000",
+        "verification": "playback_verified",
+        "checked_on": "2026-12-21",
+        "checked_region": "test network (region unreported)",
+    }, {
+        "provider": "rutube",
+        "embed_url": "https://rutube.ru/play/embed/854bffd82b1d642dc85da5fb1a88a2f2/",
+        "source_url": "https://rutube.ru/video/854bffd82b1d642dc85da5fb1a88a2f2/",
+        "verification": "embed_confirmed",
+        "checked_on": "2026-12-21",
+        "checked_region": "test network (region unreported)",
     }],
 }
 
 
-def seed_catalog(repository: CatalogRepository, entries=SEED_DATA, approved=APPROVED_PLAYBACK):
+def seed_catalog(
+    repository: CatalogRepository, entries=SEED_DATA, approved=APPROVED_PLAYBACK, provenance=None, *,
+    refresh_playback=False,
+):
     """Добавляет стартовые данные без создания дубликатов."""
 
+    bundle = []
     for recording_id, country, year, artist, title, materials in entries:
-        request = EraRequest(
-            country_key=country,
-            year=year,
-        )
-
         evidence_ids = []
+        validated_materials = []
 
         for index, material in enumerate(materials, start=1):
-            role, source_title, url, fragment = material
+            role, source_title, url, fragment, *classification = material
 
             source_id = f"{recording_id}-S{index}"
             evidence_id = f"{recording_id}-E{index}"
@@ -216,13 +234,6 @@ def seed_catalog(repository: CatalogRepository, entries=SEED_DATA, approved=APPR
                 url=url,
             )
 
-            existing_source = repository.get_source(source_id)
-
-            if existing_source is None:
-                repository.add_source(source)
-            elif existing_source != source:
-                raise ValueError("Source conflict")
-
             evidence = Evidence(
                 evidence_id=evidence_id,
                 source_id=source_id,
@@ -230,19 +241,11 @@ def seed_catalog(repository: CatalogRepository, entries=SEED_DATA, approved=APPR
                 year=year,
                 role=role,
                 fragment=fragment,
+                music_entity=classification[0] if classification else None,
+                music_recording_id=recording_id if classification else None,
             )
 
-            existing = {
-                item.evidence_id: item
-                for item in repository.find_evidence(
-                    request, role
-                )
-            }
-
-            if evidence_id not in existing:
-                repository.add_evidence(evidence)
-            elif existing[evidence_id] != evidence:
-                raise ValueError("Evidence conflict")
+            validated_materials.append((source, evidence))
 
             if role == "musicologist":
                 evidence_ids.append(evidence_id)
@@ -255,18 +258,11 @@ def seed_catalog(repository: CatalogRepository, entries=SEED_DATA, approved=APPR
             release_year=year,
             evidence_ids=evidence_ids,
             approved_playback=approved.get(recording_id),
+            provenance=(provenance or {}).get(recording_id),
         )
+        bundle.append((recording, validated_materials))
 
-        existing = {
-            item.recording_id: item
-            for item in repository.find_recordings(request)
-        }
-
-        if recording_id not in existing:
-            repository.add_recording(recording)
-        elif existing[recording_id] != recording:
-            raise ValueError("Recording conflict")
-
+    repository.seed_recordings(bundle, refresh_playback=refresh_playback)
     return len(entries)
 
 
