@@ -61,19 +61,37 @@ async function fixtures(page: Page, options: { long?: boolean; status?: string }
         const run_id = `run-${era.country_key}-${era.year}`
         const event = { run_id, role: 'historian', elapsed_ms: 10, run_elapsed_ms: 10, call_count: 0 }
         const hasClaims = era.year === 1988
+        const selected = route.request().postDataJSON().recording_id
         return route.fulfill({ contentType: 'text/event-stream', body:
           sse('research_started', { ...era, run_id }) +
           sse('agent_started', { ...event, event: 'agent_started', status: 'running' }) +
           sse('agent_finished', { ...event, event: 'agent_finished', status: 'ok' }) +
           sse('research_finished', {
-            ...era, run_id, elapsed_ms: 10, status: options.status ?? (hasClaims ? 'ok' : 'empty'), agents: [],
-            published_claims: hasClaims ? [{
-              role: 'historian', claim_id: 'claim-1', text: 'Проверенная справка о первой записи. '.repeat(options.long ? 140 : 1).trim(),
-              recording_id: kino.recording_id, sources: [{ evidence_id: 'E1', source }],
+            ...era, run_id, elapsed_ms: 10, status: options.status ?? (hasClaims ? 'ok' : 'empty'),
+            agents: hasClaims ? [{
+              role: 'historian', status: 'ok', task: 'Исследуйте ключевые события.',
+              search_queries: ['"СССР" "1988" история'], found_documents: 4, source_count: 1,
+              formed_claims: 2, published_claims: 1, blocked_claims: 1,
+            }] : [],
+            published_claims: hasClaims ? [...(selected ? [] : [{
+              role: 'musicologist', claim_id: 'claim-1', text: 'Проверенная справка о первой записи. '.repeat(options.long ? 140 : 1).trim(),
+              recording_id: kino.recording_id, music_entity: 'recording', music_category: 'recording_process',
+              sources: [{ evidence_id: 'E1', source }],
+            }]), {
+              role: 'musicologist', claim_id: 'premiere-1', text: 'Премьера песни прошла на фестивале.',
+              recording_id: selected ?? kino.recording_id, music_entity: 'composition', music_category: 'premiere',
+              sources: [{ evidence_id: 'E1', source }],
             }] : [], agent_trace: [{ ...event, event: 'agent_finished', status: 'ok' }], context_inspector: hasClaims ? [{
               ...era, role: 'historian', size_bytes: 100, selected_recording_ids: [], selected_evidence_ids: ['E1'],
               excluded: [], materials: [{ evidence_id: 'E1', fragment: 'Фрагмент источника теста', source }],
-            }] : [], model_calls: 0, tool_calls: 0, blocked_claims: 0, verified_claims: hasClaims ? 1 : 0,
+            }] : [], model_calls: 0, tool_calls: 0, blocked_claims: hasClaims ? 1 : 0, verified_claims: hasClaims ? 2 : 0,
+            verification_status: hasClaims ? 'ok' : 'empty',
+            factchecks: hasClaims ? [
+              { ref: 1, role: 'historian', status: 'ok', verdict: 'supported', published_claim_id: 'claim-1',
+                cited_evidence_ids: ['E1'], verdict_evidence_ids: ['E1'] },
+              { ref: 2, role: 'historian', status: 'ok', verdict: 'insufficient',
+                cited_evidence_ids: ['E1'], verdict_evidence_ids: [] },
+            ] : [],
           }),
         })
       }
@@ -84,7 +102,13 @@ async function fixtures(page: Page, options: { long?: boolean; status?: string }
           sse('research_started', target) +
           sse('research_finished', {
             ...target, status: 'ok', elapsed_ms: 10, agents: [], agent_trace: [], context_inspector: [],
-            published_claims: [{ role: 'musicologist', claim_id: 'classical', text: `Справка ${work_id}`, sources: [] }],
+            published_claims: [
+              { role: 'musicologist', claim_id: 'classical', text: `Справка ${work_id}`, sources: [] },
+              { role: 'musicologist', claim_id: 'creation', text: `Создание ${work_id}`,
+                music_entity: 'classical_work', music_category: 'composition_creation', sources: [] },
+              { role: 'musicologist', claim_id: 'premiere', text: `Премьера ${work_id}`,
+                music_entity: 'classical_work', music_category: 'premiere', sources: [] },
+            ],
           }),
         })
       }
@@ -303,16 +327,32 @@ test('preserves a single player across navigation and switches candidates via th
 })
 
 test('tracks results, context and live events without leaking another recording’s history', async ({ page }) => {
-  await fixtures(page)
+  const runs = await fixtures(page)
   await page.goto('/')
   await page.getByText('История', { exact: true }).click()
-  await expect(page.getByText('Проверенная справка о первой записи.')).toBeVisible()
+  await page.getByText('Музыка', { exact: true }).click()
+  const results = page.getByRole('tabpanel', { name: 'Результаты' })
+  const creation = results.locator('.song-history')
+  await expect(creation.getByText('Проверенная справка о первой записи.')).toBeVisible()
+  await expect(results.getByText('Проверенная справка о первой записи.')).toHaveCount(1)
+  await expect(results.getByText('Премьера песни прошла на фестивале.')).toBeVisible()
+  await expect(creation.getByText('Премьера песни прошла на фестивале.')).toHaveCount(0)
+  expect(runs).toHaveLength(1)
   await page.getByLabel('Композиция', { exact: true }).selectOption(second.recording_id)
   await expect(page.getByText('Нет подтверждённых сведений о создании этой композиции.')).toBeVisible()
-  await expect(page.getByText('Проверенная справка о первой записи.')).toHaveCount(0)
+  await expect(results.getByText('Премьера песни прошла на фестивале.')).toBeVisible()
+  expect(runs[1]).toMatchObject({ recording_id: second.recording_id })
+  await expect(results.getByText('Проверенная справка о первой записи.')).toHaveCount(0)
   await page.getByRole('tab', { name: 'Контекст' }).click()
   await page.getByText('Историк', { exact: true }).first().click()
+  await expect(page.getByText('Фрагмент источника теста')).toBeHidden()
+  await expect(page.getByText('Найдено в поиске').filter({ visible: true }).locator('..')).toHaveText('Найдено в поиске4')
+  await page.getByText('Поисковые запросы', { exact: true }).filter({ visible: true }).click()
+  await expect(page.getByText('"СССР" "1988" история', { exact: true })).toBeVisible()
+  await page.getByText('Свидетельства', { exact: true }).filter({ visible: true }).click()
   await expect(page.getByText('Фрагмент источника теста')).toBeVisible()
+  await page.getByText('Результаты фактчекинга', { exact: true }).filter({ visible: true }).click()
+  await expect(page.getByText('Тезис 2 · Недостаточно данных')).toBeVisible()
   await page.getByRole('tab', { name: 'Журнал событий' }).click()
   await page.getByLabel('Агент', { exact: true }).selectOption('historian')
   await expect(page.getByText('Завершение агента · Завершено')).toBeVisible()
@@ -378,8 +418,33 @@ for (const tone of ['ok', 'partial', 'failed']) {
     await page.goto('/')
     await expect(page.locator('.status-pill')).toHaveClass(new RegExp(`\\b${tone}\\b`))
     await expect(page.getByRole('progressbar')).toHaveCSS('height', '4px')
+    if (tone === 'partial') {
+      await expect(page.getByText('Без подтверждённых результатов · История, Культура, Экономика, Политика')).toBeVisible()
+    }
   })
 }
+
+test('cancelling a running research aborts its stream and records the cancellation', async ({ page }) => {
+  await fixtures(page)
+  await page.addInitScript(() => {
+    const fetchResource = window.fetch
+    window.fetch = (input, init) => {
+      if (input !== '/api/research/stream') return fetchResource(input, init)
+      return new Promise((_resolve, reject) => {
+        init?.signal?.addEventListener('abort', () => {
+          sessionStorage.setItem('test-cancelled', 'true')
+          reject(init.signal?.reason)
+        }, { once: true })
+      })
+    }
+  })
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Отменить исследование' }).click()
+  await expect(page.locator('.status-pill')).toHaveText('Исследование отменено')
+  expect(await page.evaluate(() => sessionStorage.getItem('test-cancelled'))).toBe('true')
+  await page.getByRole('tab', { name: 'Журнал событий' }).click()
+  await expect(page.getByText('Отмена исследования · Исследование отменено')).toBeVisible()
+})
 
 test('classical work selection uses its own stream, results and playable parts', async ({ page }) => {
   const runs = await fixtures(page)
@@ -392,11 +457,18 @@ test('classical work selection uses its own stream, results and playable parts',
   await page.getByRole('button', { name: 'Вечная классика' }).click()
   await page.getByText('Музыка', { exact: true }).click()
   await expect(page.getByText('Справка moonlight')).toBeVisible()
+  await page.getByText('История', { exact: true }).click()
+  await expect(page.locator('.song-history').getByText('Создание moonlight')).toBeVisible()
+  await expect(page.getByText('Премьера moonlight')).toBeVisible()
+  await expect(page.getByText('Премьера moonlight')).toHaveCount(1)
   await page.getByLabel('Часть произведения').selectOption('2')
   await expect(page.locator('audio')).toHaveAttribute('src', /Moonlight_Sonata_Presto/)
   await page.getByRole('button', { name: /Симфония № 3/ }).click()
   await expect(page.getByText('Справка moonlight')).toHaveCount(0)
   await expect(page.getByText('Справка eroica')).toBeVisible()
+  await expect(page.locator('.song-history').getByText('Создание eroica')).toBeVisible()
+  await expect(page.locator('.song-history').getByText('Премьера eroica')).toHaveCount(0)
+  await expect(page.getByText('Премьера eroica')).toBeVisible()
   expect(classicalRuns).toEqual(['moonlight', 'eroica'])
   expect(runs).toHaveLength(1)
 })

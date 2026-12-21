@@ -11,6 +11,7 @@ from backend.app.agents.contracts import (
     Verdict,
 )
 from backend.app.agents.llm import LLMClient, ModelCallError
+from backend.app.agents.music_semantics import music_claim_issue, music_evidence_issue
 from backend.app.agents.observability import ResearchCancelled, RunControl
 from backend.app.agents.verification_constraints import unsupported_relation
 from backend.app.catalog.repository import CatalogRepository
@@ -88,6 +89,22 @@ Rules:
 16. Distinguish an open period from a closed interval and attach any exception
     to the period it actually modifies. Equivalent translations, decimal formats,
     and paraphrases are acceptable when these relationships stay the same.
+17. Check the date of the stated action, including the month and day when present.
+    A draft, an enacted law and its entry into force are separate events.
+    For research roles, also check that the claim is on topic for the stated role.
+18. Verify time qualifiers for each number separately, especially when a sentence
+    gives a date of change and a value later in the year. A statistic alone cannot
+    establish what caused it. Check ordinal words such as first and third.
+19. For classified music claims, verify both music_entity and music_category.
+    A matching title may refer to a song or an album. Album facts must explicitly
+    document the selected track's relationship to that album. Verify recording
+    details for the exact version, including which performance or session is meant.
+    Composition creation concerns writing, authorship, arrangement and documented
+    inspirations. Recording process concerns actual studio work. A premiere,
+    its reception, a release or later recognition belongs to its own category.
+    For each milestone use its cited date even when different from the selected year.
+    Distinguish interview or participant attribution from established fact, and
+    never infer intentions from speculation.
 """
 
 
@@ -122,6 +139,8 @@ class FactChecker:
         timeout: float = 30,
         max_context_bytes: int = 12000,
         max_output_tokens: int = 500,
+        *,
+        require_music_classification: bool = False,
     ):
         if timeout <= 0:
             raise ValueError("Invalid timeout")
@@ -137,6 +156,7 @@ class FactChecker:
         self.timeout = timeout
         self.max_context_bytes = max_context_bytes
         self.max_output_tokens = max_output_tokens
+        self.require_music_classification = require_music_classification
 
     @staticmethod
     def _failure(
@@ -219,13 +239,19 @@ class FactChecker:
             )
 
         def normalized(text: str) -> str:
-            return " " + " ".join(re.findall(r"\w+", text.casefold())) + " "
+            folded = text.casefold().replace("\u0301", "").replace("ё", "е")
+            return " " + " ".join(re.findall(r"\w+", folded)) + " "
 
         mentioned_titles = []
+        recordings = {}
+        classified_music = claim.role == "musicologist" and (
+            self.require_music_classification or claim.music_entity is not None or claim.music_category is not None
+        )
         if claim.role == "musicologist":
+            recordings = {item.recording_id: item for item in self.repository.find_recordings(request)}
             claim_text = normalized(claim.text)
             mentioned_titles = [
-                normalized(recording.title) for recording in self.repository.find_recordings(request)
+                normalized(recording.title) for recording in recordings.values()
                 if normalized(recording.title) in claim_text or recording.recording_id == claim.recording_id
             ]
 
@@ -245,6 +271,16 @@ class FactChecker:
         if not contains_subject(cited_ids):
             return unmatched_subject()
 
+        def music_issue(ids: set[str]) -> str | None:
+            if not classified_music:
+                return None
+            return music_claim_issue(claim, request, recordings) or music_evidence_issue(
+                claim, request, [available[key] for key in ids],
+            )
+
+        if issue := music_issue(cited_ids):
+            return self._failure(claim, "skipped", issue)
+
         # Модель получает как заявленные свидетельства,
         # так и доступный материал той же предметной области.
         payload = {
@@ -261,6 +297,9 @@ class FactChecker:
                 )
             ],
         }
+        if classified_music and claim.recording_id in recordings:
+            recording = recordings[claim.recording_id]
+            payload["music_target"] = {"title": recording.title, "artist": recording.artist, "recording_id": recording.recording_id}
 
         payload_json = json.dumps(
             payload,
@@ -393,6 +432,8 @@ class FactChecker:
         if verdict.status == "supported" and not contains_subject(verdict_ids):
             return unmatched_subject(model_calls=1, context_size=context_size)
         if verdict.status == "supported":
+            if issue := music_issue(verdict_ids):
+                return self._failure(claim, "skipped", issue, model_calls=1, context_size_bytes=context_size)
             mismatch = unsupported_relation(claim.text, [available[key]["fragment"] for key in sorted(verdict_ids)])
             if mismatch:
                 reason_code, reason = mismatch

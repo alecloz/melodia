@@ -9,17 +9,18 @@ from uuid import UUID, uuid4
 from pydantic import BaseModel
 
 from backend.app.agents.context import ContextBuilder
-from backend.app.agents.contracts import ResearchScope, Role
+from backend.app.agents.contracts import EraRequest, ResearchScope, Role
 from backend.app.agents.factchecker import FactChecker
 from backend.app.agents.gigachat_client import GigaChatLLM
 from backend.app.agents.graph import ResearchOrchestrator, ResearchResult
 from backend.app.agents.llm import LLMClient
 from backend.app.agents.observability import ResearchCancelled, RunControl
+from backend.app.agents.runtime import ROLE_INSTRUCTIONS
 from backend.app.api_contracts import (
-    AgentName, AgentStatus, ContextMaterial, ContextMetadata, ErrorDetails, ErrorResponse, PublishedClaim,
-    ResearchResponse, ResearchTarget, SupportingSource, TraceEvent,
+    AgentName, AgentStatus, ContextMaterial, ContextMetadata, ContextRecording, ErrorDetails, ErrorResponse,
+    FactcheckEntry, PublishedClaim, ResearchResponse, ResearchTarget, SupportingSource, TraceEvent,
 )
-from backend.app.catalog.repository import CatalogRepository, CatalogSource
+from backend.app.catalog.repository import CatalogRecording, CatalogRepository, CatalogSource
 from backend.app.catalog.research_sources import ResearchLibrary, WikimediaSources
 
 
@@ -74,7 +75,15 @@ class ResearchService:
 
     def start(
         self, era: ResearchScope, send: EventSink | None = None, *, client_id: UUID | None = None,
+        recording_id: str | None = None,
     ) -> ResearchJob | ErrorResponse:
+        recording = None
+        if recording_id is not None:
+            if isinstance(era, EraRequest):
+                recording = next((item for item in self.repository.find_recordings(era)
+                                  if item.recording_id == recording_id), None)
+            if recording is None:
+                return api_error(404, recording=True)
         run_id = uuid4()
         started = monotonic()
         trace: list[TraceEvent] = []
@@ -116,7 +125,7 @@ class ResearchService:
                 control.checkpoint()
                 if send is not None:
                     send("research_started", ResearchStarted(run_id=run_id, **target))
-                outcome = self._run(era, target, run_id, control, trace, contexts, started)
+                outcome = self._run(era, target, run_id, control, trace, contexts, started, recording)
             except ResearchCancelled:
                 return None
             except Exception:
@@ -140,6 +149,8 @@ class ResearchService:
 
         try:
             target = era.model_dump(include={"country_key", "year", "work_id"})
+            if recording_id is not None:
+                target["recording_id"] = recording_id
             future = asyncio.get_running_loop().run_in_executor(None, work)
         except Exception:
             release_slot()
@@ -149,6 +160,7 @@ class ResearchService:
     def _run(
         self, era: ResearchScope, target: dict, run_id: UUID, control: RunControl,
         trace: list[TraceEvent], contexts: list[ContextMetadata], started: float,
+        recording: CatalogRecording | None,
     ) -> ResearchResponse | ErrorResponse:
         factory = self.model_factory
         if factory is None:
@@ -160,14 +172,16 @@ class ResearchService:
             def factory(request: ResearchScope, role: AgentName) -> LLMClient:
                 return live
 
-        library = ResearchLibrary(self.repository, era)
+        if self.model_factory is None and recording is None and isinstance(era, EraRequest):
+            recording = next(iter(self.repository.find_recordings(era)), None)
+        library = ResearchLibrary(self.repository, era, recording)
         if self.source_provider is not None:
             library.collect(self.source_provider, control)
         control.checkpoint()
         checker_model = factory(era, "factchecker")
         graph = ResearchOrchestrator(
             ContextBuilder(library), lambda role: factory(era, role),
-            factchecker=FactChecker(library, checker_model),
+            factchecker=FactChecker(library, checker_model, require_music_classification=self.model_factory is None),
         )
         result = graph.run(era, control=control)
         control.checkpoint()
@@ -185,14 +199,24 @@ class ResearchService:
                 if source is not None:
                     materials[role][evidence.evidence_id] = ContextMaterial(
                         evidence_id=evidence.evidence_id, fragment=evidence.fragment, source=source,
+                        music_entity=evidence.music_entity,
                     )
 
-        all_materials = {key: item for role in materials.values() for key, item in role.items()}
+        available_recordings = {recording.recording_id: recording for recording in library.find_recordings(era)}
+        selected_sources = {role: set() for role in result.executions}
         for context in contexts:
-            available = all_materials if context.role == "factchecker" else materials.get(context.role, {})
+            available = materials.get(context.checked_claim_role or context.role, {})
             context.materials = [available[key] for key in context.selected_evidence_ids if key in available]
+            if context.role != "factchecker":
+                selected_sources[context.role].update(item.source.source_id for item in context.materials)
+            for key in context.selected_recording_ids:
+                recording = available_recordings[key]
+                context.recordings.append(ContextRecording(
+                    recording_id=key, title=recording.title, artist=recording.artist, release_year=recording.release_year,
+                ))
 
-        published_claims = self._published_claims(result, materials)
+        published = self._published_claims(result, materials)
+        published_claims = list(published.values())
         blocked = sum(len(run.result.claims) for run in result.executions.values()) - len(published_claims)
         status = result.status
         published_roles = {claim.role for claim in published_claims}
@@ -201,46 +225,75 @@ class ResearchService:
         ):
             status = "partial"
 
+        factchecks = []
+        checker_calls = 0
+        for index, checked in enumerate(result.checked_claims, 1):
+            claim, verification = checked.claim, checked.verification
+            public = published.get(index)
+            factchecks.append(FactcheckEntry(
+                ref=index, role=claim.role,
+                context_ref=f"check-{checker_calls + 1}" if verification.model_calls else None,
+                published_claim_id=public.claim_id if public else None,
+                cited_evidence_ids=claim.evidence_ids, verdict_evidence_ids=verification.verdict.evidence_ids,
+                verdict=verification.verdict.status, status=verification.status,
+                diagnostic_code=verification.reason_code,
+            ))
+            checker_calls += verification.model_calls
+
+        agents = []
+        for role, run in result.executions.items():
+            role_claims = [claim for claim in published_claims if claim.role == role]
+            formed = len(run.result.claims)
+            search = library.searches.get(role)
+            agents.append(AgentStatus(
+                role=role, status=run.result.status, diagnostic_code=run.result.reason_code,
+                model_calls=run.model_calls, tool_calls=run.tool_calls, task=ROLE_INSTRUCTIONS[role],
+                search_queries=list(search.queries) if search else [],
+                found_documents=search.found_documents if search else None,
+                source_count=len(selected_sources[role]),
+                formed_claims=formed, published_claims=len(role_claims), blocked_claims=formed - len(role_claims),
+                published_words=sum(len(claim.text.split()) for claim in role_claims),
+                publication_diagnostic=None if role_claims else run.result.reason_code or (
+                    "ALL_CLAIMS_BLOCKED" if formed else "NO_CLAIMS"
+                ),
+            ))
+
         selected_ids = set(result.executions["musicologist"].result.recording_ids)
         recordings = [
-            recording for recording in library.find_recordings(era)
+            recording for recording in available_recordings.values()
             if recording.recording_id in selected_ids
         ]
         return ResearchResponse(
-            **target, run_id=run_id, mode=checker_model.mode,
+            **target, country=getattr(era, "country", None), run_id=run_id, mode=checker_model.mode,
             status=status, verification_status=result.verification_status,
             recordings=recordings, published_claims=published_claims,
-            agents=[
-                AgentStatus(
-                    role=run.result.role, status=run.result.status,
-                    diagnostic_code=run.result.reason_code, model_calls=run.model_calls,
-                    tool_calls=run.tool_calls,
-                    source_count=len({item.source.source_id for item in materials[run.result.role].values()}),
-                    published_words=sum(len(claim.text.split()) for claim in published_claims if claim.role == run.result.role),
-                )
-                for run in result.executions.values()
-            ],
-            agent_trace=trace, context_inspector=contexts, model_calls=result.model_calls,
+            agents=agents, agent_trace=trace, context_inspector=contexts, factchecks=factchecks, model_calls=result.model_calls,
             tool_calls=result.tool_calls, blocked_claims=blocked,
             verified_claims=sum(item.verification.status == "ok" for item in result.checked_claims),
-            source_count=len({item.source.source_id for item in all_materials.values()}),
+            source_count=len({item.source.source_id for context in contexts for item in context.materials}),
             unavailable_sources=library.unavailable,
             elapsed_ms=round((monotonic() - started) * 1000),
         )
 
     def _published_claims(
         self, result: ResearchResult, materials: dict[Role, dict[str, ContextMaterial]],
-    ) -> list[PublishedClaim]:
-        published = []
-        for claim in result.published_claims:
+    ) -> dict[int, PublishedClaim]:
+        published = {}
+        for index, item in enumerate(result.checked_claims, 1):
+            if not item.publishable:
+                continue
+            claim = item.claim
+            evidence_ids = item.verification.verdict.evidence_ids
             available = materials[claim.role]
-            if all(evidence_id in available for evidence_id in claim.evidence_ids):
-                published.append(PublishedClaim(
+            if all(evidence_id in available for evidence_id in evidence_ids):
+                published[index] = PublishedClaim(
                     claim_id=f"claim-{len(published) + 1}", role=claim.role, text=claim.text,
                     recording_id=claim.recording_id,
+                    music_entity=claim.music_entity,
+                    music_category=claim.music_category,
                     sources=[
                         SupportingSource(evidence_id=evidence_id, source=available[evidence_id].source)
-                        for evidence_id in claim.evidence_ids
+                        for evidence_id in evidence_ids
                     ],
-                ))
+                )
         return published

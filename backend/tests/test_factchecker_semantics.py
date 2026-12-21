@@ -11,6 +11,11 @@ ELECTION = (
     "Despite the Democratic electoral gains, this election was the first time that "
     "the Republican Party had successfully defended a majority in either chamber of Congress since 1930."
 )
+ELECTION_LAW = (
+    "В октябре 1988 года Верховный Совет СССР принял проект конституционной реформы. "
+    "1 декабря 1988 года после всенародного обсуждения был принят новый закон СССР «О выборах народных депутатов СССР»."
+)
+COLUMBIA = "22 марта 1982 года стартовала третья испытательная миссия американского шаттла Columbia."
 
 
 @pytest.mark.parametrize(("draft", "fragment", "supported"), [
@@ -86,6 +91,22 @@ ELECTION = (
         "The unemployment rate reached 10.8% in November.",
         True, id="explicit_rounding",
     ),
+    pytest.param(
+        "В октябре 1988 года был принят новый закон «О выборах народных депутатов СССР».",
+        ELECTION_LAW, False, id="draft_month_does_not_date_enactment",
+    ),
+    pytest.param(
+        "В декабре 1988 года был принят закон «О выборах народных депутатов СССР».",
+        ELECTION_LAW, True, id="documented_enactment_month",
+    ),
+    pytest.param(
+        "В марте 1982 года состоялся первый испытательный полёт космического корабля «Колумбия».",
+        COLUMBIA, False, id="first_flight_cannot_replace_third",
+    ),
+    pytest.param(
+        "В марте 1982 года состоялся третий испытательный полёт корабля «Колумбия».",
+        COLUMBIA, True, id="documented_flight_ordinal",
+    ),
 ])
 def test_targeted_factchecker_evaluation(tmp_path, draft, fragment, supported):
     era = EraRequest(country_key="US", year=1982)
@@ -125,3 +146,80 @@ def test_only_verdict_citations_can_support_the_stronger_claim(tmp_path):
     result = FactChecker(repository, model).check(era, claim)
     assert result.verdict.status == "insufficient"
     assert result.reason_code == "UNSUPPORTED_QUANTIFIER"
+
+
+UNEMPLOYMENT = (
+    "Unemployment rose to double digits for the first time since 1941 in September 1982, "
+    "and stood at a postwar high of 10.8% by the end of the year."
+)
+RPI = "В Великобритании годовой рост индекса розничных цен (RPI, все категории) за 1975 год составил 24,2%."
+
+
+@pytest.mark.parametrize(("draft", "fragment", "reason"), [
+    pytest.param(
+        "В сентябре 1982 года безработица в США достигла 10,8%, что стало рекордом после Второй мировой войны. "
+        "Особенно тяжело пришлось молодежи и чернокожим: безработица среди молодежи в целом составила 24%, "
+        "среди чернокожих подростков — около 50%.",
+        UNEMPLOYMENT + "\nTeen unemployment hit 24%, and was particularly severe amongst Black teenagers: "
+        "for most of 1982, unemployment for Black teenagers stayed at roughly 50%.",
+        "UNSUPPORTED_RATE_PERIOD", id="live_unemployment_value_attached_to_wrong_month",
+    ),
+    pytest.param(
+        "К концу 1982 года безработица в США достигла 10,8%.",
+        UNEMPLOYMENT, None, id="live_unemployment_correct_year_end",
+    ),
+    pytest.param(
+        "В сентябре 1982 года безработица в США стала двузначной.",
+        UNEMPLOYMENT, None, id="live_unemployment_correct_month_for_threshold",
+    ),
+    pytest.param(
+        "В апреле 1991 года инфляция составила 7,1%.",
+        "Inflation stood at 7.1% in March 1991 and reached 8% in April 1991.",
+        "UNSUPPORTED_RATE_PERIOD", id="inflation_with_two_explicit_months",
+    ),
+    pytest.param(
+        "В марте 1991 года инфляция составила 7,1%.",
+        "Inflation stood at 7.1% in March 1991 and reached 8% in April 1991.",
+        None, id="inflation_with_matching_month_and_value",
+    ),
+    pytest.param(
+        "В апреле 1991 года инфляция в стране составила 7,1%.",
+        "Inflation in March 1991 stood at 7.1%.",
+        "UNSUPPORTED_RATE_PERIOD", id="period_between_subject_and_predicate",
+    ),
+    pytest.param(
+        "В Великобритании в 1975 году наблюдался высокий уровень инфляции, "
+        "годовой рост индекса розничных цен (RPI) составил 24,2%. "
+        "Это было следствием экономического спада, начавшегося в 1973 году, который продолжался до марта 1975 года.",
+        RPI, "MISSING_CAUSAL_EVIDENCE", id="live_rpi_measurement_cannot_establish_cause",
+    ),
+    pytest.param(
+        "В 1975 году британский индекс розничных цен вырос на 24,2% в годовом выражении.",
+        RPI, None, id="live_rpi_supported_change",
+    ),
+    pytest.param(
+        "Рост занятости был вызван налоговыми льготами.",
+        "The employment rate reached 72% in April 1991.",
+        "MISSING_CAUSAL_EVIDENCE", id="another_indicator_also_needs_causal_evidence",
+    ),
+    pytest.param(
+        "Рост занятости был вызван налоговыми льготами.",
+        "Tax credits encouraged employers to hire more staff, raising employment.",
+        None, id="supported_causal_paraphrase",
+    ),
+])
+def test_rate_period_and_causal_evidence(tmp_path, draft, fragment, reason):
+    era = EraRequest(country_key="US", year=1982)
+    repository = CatalogRepository(str(tmp_path / "eval.db"))
+    repository.add_source(CatalogSource(source_id="source", title="Evaluation fixture", url="https://example.test/"))
+    repository.add_evidence(Evidence(
+        evidence_id="E1", source_id="source", **era.model_dump(), role="economist", fragment=fragment,
+    ))
+    claim = Claim(claim_id="claim", role="economist", text=draft, evidence_ids=["E1"])
+    model = FakeLLM([LLMReply(tool_call=ToolCall("submit_verdict", {
+        "claim_id": claim.claim_id, "status": "supported", "evidence_ids": ["E1"], "reason": "Supported",
+    }))])
+    result = FactChecker(repository, model).check(era, claim)
+    assert result.status == "ok"
+    assert result.reason_code == reason
+    assert result.verdict.status == ("insufficient" if reason else "supported")

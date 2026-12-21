@@ -13,6 +13,7 @@ export const statuses: Record<string, string> = {
   running: 'В работе', ok: 'Завершено', empty: 'Нет результатов', partial: 'Частичный результат',
   failed: 'Ошибка', error: 'Ошибка', timeout: 'Тайм-аут', denied: 'Отказ', invalid: 'Ошибка проверки', skipped: 'Пропущено',
   not_run: 'Ожидает запуска', supported: 'Подтверждено', contradicted: 'Опровергнуто', insufficient: 'Недостаточно данных',
+  cancelled: 'Исследование отменено',
 }
 export const events: Record<string, string> = {
   agent_started: 'Запуск агента', agent_finished: 'Завершение агента',
@@ -20,6 +21,7 @@ export const events: Record<string, string> = {
   tool_started: 'Вызов инструмента', tool_finished: 'Ответ инструмента',
   verification_started: 'Начало проверки', verification_finished: 'Завершение проверки',
   research_started: 'Начало исследования', research_finished: 'Завершение исследования', error: 'Ошибка',
+  research_cancelled: 'Отмена исследования',
 }
 export const exclusionReasons: Record<string, string> = {
   scope_mismatch: 'За пределами эпохи или роли', context_limit: 'Лимит контекста',

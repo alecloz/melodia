@@ -15,10 +15,10 @@ from backend.app.catalog.seed import seed_catalog
 
 ERA = EraRequest(country_key="ENGLAND", year=1975)
 CASES = {
-    "cultural_expert": ("search_culture", "4", "bfi.org.uk", "The Who", "film"),
-    "economist": ("search_economy", "5", "ons.gov.uk", "24,2%", "inflation"),
+    "cultural_expert": ("search_culture", "4", "bfi.org.uk", "The Who", "фильмы"),
+    "economist": ("search_economy", "5", "ons.gov.uk", "24,2%", "цены"),
     "political_scientist": (
-        "search_politics", "6", "researchbriefings.files.parliament.uk", "68,7%", "foreign policy"
+        "search_politics", "6", "researchbriefings.files.parliament.uk", "68,7%", "международные отношения"
     ),
 }
 

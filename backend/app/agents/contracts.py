@@ -57,6 +57,11 @@ class ClassicalScope(ClassicalRequest):
 
 
 ResearchScope = EraRequest | ClassicalScope
+MusicEntity = Literal["composition", "recording", "album", "artist", "classical_work"]
+MusicCategory = Literal[
+    "composition_creation", "recording_process", "musical_features", "premiere",
+    "release", "popularity", "cultural_impact", "album_context",
+]
 
 
 class Evidence(AgentContract):
@@ -68,6 +73,8 @@ class Evidence(AgentContract):
     year: Year
     role: Role
     fragment: NonEmptyString
+    music_entity: MusicEntity | None = None
+    music_recording_id: NonEmptyString | None = None
 
 
 class ClassicalEvidence(Evidence):
@@ -84,6 +91,8 @@ class Claim(AgentContract):
     text: NonEmptyString
     evidence_ids: list[NonEmptyString] = Field(min_length=1)
     recording_id: NonEmptyString | None = None
+    music_entity: MusicEntity | None = None
+    music_category: MusicCategory | None = None
 
 
 class RoleResult(AgentContract):

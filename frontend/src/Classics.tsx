@@ -9,7 +9,7 @@ import { useInvestigation } from './useInvestigation'
 export function Classics({ onBack }: { onBack: () => void }) {
   const [selected, setSelected] = useState(classics[0])
   const query = useMemo(() => ({ work_id: selected.id }), [selected.id])
-  const { investigation, retryResearch } = useInvestigation(query)
+  const { investigation, retryResearch, cancelResearch } = useInvestigation(query)
   const composers = [...new Set(classics.map(work => work.composer))]
   return <>
     <section className="panel classics-panel">
@@ -23,7 +23,7 @@ export function Classics({ onBack }: { onBack: () => void }) {
           </button></li>)}</ul>
       </section>)}
     </section>
-    <Lab subject={selected} investigation={investigation} retry={retryResearch}
+    <Lab subject={selected} investigation={investigation} retry={retryResearch} cancel={cancelResearch}
       media={<ClassicalMedia key={selected.id} work={selected} />} />
   </>
 }

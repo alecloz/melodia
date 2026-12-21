@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { AudioLines, BookOpen, ChartNoAxesColumnIncreasing, ChevronDown, FlaskConical, Landmark, Music2, ScrollText, Theater } from 'lucide-react'
-import type { Agent, Claim, Context, Era, Recording, Research, Role } from './api'
+import type { Agent, Claim, Context, Era, Recording, Research, Role, Trace } from './api'
 import { agents, countryName, events, exclusionReasons, roles, statuses } from './labels'
 import type { Investigation, JournalEntry } from './useInvestigation'
 import type { ClassicalWork } from './classicalCatalog'
@@ -40,27 +40,32 @@ function Claims({ claims }: { claims: Claim[] }) {
     .map(({ source }) => [source.source_id, source] as const)).values()]
   const sourceNumbers = new Map(sources.map((source, index) => [source.source_id, index + 1]))
   return <div className="report">
-    <p>{claims.map(claim => <span key={claim.claim_id}>
+    {claims.map(claim => <p key={claim.claim_id}>
       <span>{claim.text}</span>{claim.sources.map(({ evidence_id, source }) =>
         <sup key={evidence_id}><a href={source.url} target="_blank" rel="noreferrer"
-          aria-label={source.title}>[{sourceNumbers.get(source.source_id)}]</a></sup>)}{' '}
-    </span>)}</p>
+          aria-label={source.title}>[{sourceNumbers.get(source.source_id)}]</a></sup>)}
+    </p>)}
     <ol className="report-sources">{sources.map(source =>
       <li key={source.source_id}><a href={source.url} target="_blank" rel="noreferrer">{source.title}</a></li>)}</ol>
   </div>
 }
 
-function Results({ result, current, running, classical }: {
-  result: Research | null; current?: Recording; running: boolean; classical: boolean
+function Results({ result, current, running, work }: {
+  result: Research | null; current?: Recording; running: boolean; work: ClassicalWork | null
 }) {
+  const claims = result?.published_claims.filter(claim =>
+    !claim.recording_id || claim.recording_id === current?.recording_id) ?? []
+  const song = claims.filter(claim => claim.role === 'musicologist' &&
+    (claim.music_category === 'composition_creation' || claim.music_category === 'recording_process') &&
+    (work ? result?.work_id === work.id : Boolean(current && claim.recording_id === current.recording_id)))
+  const moved = new Set(song.map(claim => claim.claim_id))
   return <div className="result-cards">
     {cards.map(({ role, title, description, Icon }) => {
-      const claims = result?.published_claims.filter(claim => claim.role === role &&
-        (!claim.recording_id || claim.recording_id === current?.recording_id)) ?? []
-      const general = role === 'historian' ? claims.filter(claim => !claim.recording_id) : claims
-      const song = role === 'historian' ? claims.filter(claim => Boolean(claim.recording_id)) : []
-      const subtitle = classical && role === 'musicologist' ? 'Форма, состав и особенности произведения'
-        : classical && role === 'historian' ? 'События эпохи и история создания произведения' : description
+      const general = claims.filter(claim => claim.role === role && !moved.has(claim.claim_id))
+      if (role === 'musicologist') general.sort((a, b) =>
+        Number(a.music_category === 'album_context') - Number(b.music_category === 'album_context'))
+      const subtitle = work && role === 'musicologist' ? 'Форма, состав и особенности произведения'
+        : work && role === 'historian' ? 'События эпохи и история создания произведения' : description
       return <details key={role} className="result-card">
         <summary>
           <span className="card-icon"><Icon size={24} /></span>
@@ -71,12 +76,15 @@ function Results({ result, current, running, classical }: {
           {role === 'musicologist' && current && <p className="catalog-song">
             <strong>{current.artist} — {current.title}</strong> · {current.release_year}
           </p>}
-          {general.length ? <Claims claims={general} /> :
-            <p className="muted">{running ? 'Исследование идёт…' : 'Нет опубликованных утверждений.'}</p>}
-          {role === 'historian' && current && <div className="song-history">
-            <h4>История создания «{current.title}»</h4>
+          {general.length > 0 && <Claims claims={general} />}
+          {!general.length && !(role === 'historian' && song.length > 0) && <p className="muted">{running
+            ? 'Исследование идёт…'
+            : role === 'musicologist' && song.length ? 'Сведения о создании и записи находятся в разделе «История».'
+              : 'Нет опубликованных утверждений.'}</p>}
+          {role === 'historian' && (work?.title ?? current?.title) && <div className="song-history">
+            <h4>История создания «{work?.title ?? current?.title}»</h4>
             {song.length ? <Claims claims={song} /> : <p className="muted">
-              {running ? 'Проверяем материалы эпохи…' : 'Нет подтверждённых сведений о создании этой композиции.'}
+              {running ? 'Проверяем сведения о создании и записи…' : 'Нет подтверждённых сведений о создании этой композиции.'}
             </p>}
           </div>}
         </div>
@@ -85,44 +93,104 @@ function Results({ result, current, running, classical }: {
   </div>
 }
 
-function Inspector({ contexts }: { contexts: Context[] | undefined }) {
-  if (!contexts?.length) return <p className="empty-text">{noData}</p>
-  const checks = new Map<string, Context[]>()
-  for (const context of contexts) {
-    if (context.role !== 'factchecker') continue
-    const key = `${context.checked_claim_role ?? ''}:${context.checked_claim_id ?? ''}`
-    checks.set(key, [...(checks.get(key) ?? []), context])
-  }
-  return <div className="inspector">
-    {contexts.filter(context => context.role !== 'factchecker').map((context, index) =>
-      <ContextDetails key={`${context.role}-${index}`} context={context} label={agents[context.role]} />)}
-    {!!checks.size && <details className="inspect-card"><summary><strong>Фактчекер</strong> <span>{checks.size} утверждений</span></summary>
-      <div className="inspector">{[...checks].map(([key, snapshots], index) => <details className="inspect-card" key={key}>
-        <summary>{snapshots[0].checked_claim_role ? agents[snapshots[0].checked_claim_role] : 'Утверждение'} · {index + 1}</summary>
-        <div>{snapshots.map((context, attempt) => <ContextDetails context={context} key={attempt} label={`Снимок ${attempt + 1}`} />)}</div>
-      </details>)}</div>
-    </details>}
-  </div>
+function ContextSection({ label, children }: { label: string; children: ReactNode }) {
+  return <details className="inspect-section"><summary>{label}</summary><div>{children}</div></details>
 }
 
-function ContextDetails({ context, label }: { context: Context; label: string }) {
-  return <details className="inspect-card">
-      <summary><strong>{label}</strong> <span>{context.size_bytes.toLocaleString('ru-RU')} байт</span></summary>
+function contextBytes(contexts: Context[]) {
+  return contexts.length ? `${contexts.reduce((total, context) => total + context.size_bytes, 0).toLocaleString('ru-RU')} байт` : noData
+}
+
+function Inspector({ result, trace }: { result: Research | null; trace: Trace[] }) {
+  const contexts = result?.context_inspector ?? []
+  const scope = result && `${result.country_key ? countryName(result.country_key, result.year) : result.country || noData} · ${result.year}`
+  return <div className="inspector">
+    {roles.map(role => {
+      const agent = result?.agents.find(item => item.role === role)
+      const latest = trace.findLast(entry => entry.role === role && entry.event.startsWith('agent_'))
+      const status = agent?.status ?? latest?.status ?? 'not_run'
+      const snapshots = contexts.filter(context => context.role === role)
+      const materials = [...new Map(snapshots.flatMap(context => context.materials ?? [])
+        .map(material => [material.evidence_id, material])).values()]
+      const sources = [...new Map(materials.map(({ source }) => [source.source_id, source])).values()]
+      const checks = result?.factchecks?.filter(check => check.role === role) ?? []
+      const code = agent?.publication_diagnostic ?? agent?.diagnostic_code ?? latest?.diagnostic_code
+      return <details className="inspect-card" key={role}>
+        <summary><strong>{agents[role]}</strong> <span>{statuses[status] ?? status}</span></summary>
+        <div>
+          <p className="muted">{scope || noData}</p>
+          <dl className="inspect-metrics">
+            <div><dt>Найдено в поиске</dt><dd>{agent?.found_documents ?? noData}</dd></div>
+            <div><dt>Источников передано</dt><dd>{agent?.source_count ?? (snapshots.length ? sources.length : noData)}</dd></div>
+            <div><dt>Контекст инструмента</dt><dd>{contextBytes(snapshots)}</dd></div>
+            <div><dt>Сформировано</dt><dd>{agent?.formed_claims ?? noData}</dd></div>
+            <div><dt>Опубликовано</dt><dd>{agent?.published_claims ?? noData}</dd></div>
+            <div><dt>Отклонено</dt><dd>{agent?.blocked_claims ?? noData}</dd></div>
+          </dl>
+          {code && <p className="muted"><code>{code}</code></p>}
+          {result?.unavailable_sources?.includes(role) && <p className="muted">Часть внешних запросов или документов недоступна.</p>}
+          <ContextSection label="Поисковые запросы">
+            {agent?.search_queries?.length ? <ul>{agent.search_queries.map(query => <li key={query}>{query}</li>)}</ul>
+              : <p>{noData}</p>}
+          </ContextSection>
+          <ContextSection label="Использованные источники">
+            {sources.length ? <ul>{sources.map(source => <li key={source.source_id}>
+              <a href={source.url} target="_blank" rel="noreferrer">{source.title}</a>
+            </li>)}</ul> : <p>{noData}</p>}
+          </ContextSection>
+          <ContextSection label="Входной контекст">
+            <p>{agents[role]} · {scope || noData}</p>
+            <p>{agent?.task || noData}</p>
+            {snapshots.map((context, index) => <div key={index}>
+              <p>{contextBytes([context])} · ID {context.selected_evidence_ids.join(', ') || '—'}</p>
+              {context.recordings?.map(recording => <p key={recording.recording_id}>
+                {recording.artist} — {recording.title} · {recording.release_year}
+              </p>)}
+              {!!context.excluded.length && <ul>{context.excluded.map((item, index) =>
+                <li key={index}>{item.id} · {exclusionReasons[item.reason] ?? item.reason}</li>)}</ul>}
+            </div>)}
+          </ContextSection>
+          <ContextSection label="Свидетельства">
+            {materials.length ? materials.map(material => <div className="evidence" key={material.evidence_id}>
+              <a href={material.source.url} target="_blank" rel="noreferrer">{material.source.title}</a> · <code>{material.evidence_id}</code>
+              <p>{material.fragment}</p>
+            </div>) : <p>{noData}</p>}
+          </ContextSection>
+          <ContextSection label="Результаты фактчекинга">
+            {checks.length ? checks.map(check => {
+              const claim = result?.published_claims.find(claim => claim.claim_id === check.published_claim_id)
+              const input = check.context_ref && contexts.find(context => context.checked_claim_id === check.context_ref)
+              return <div className="evidence" key={check.ref}>
+                <strong>Тезис {check.ref} · {statuses[check.status === 'ok' ? check.verdict : check.status]}</strong>
+                {claim && <p>{claim.text}</p>}
+                <p>Передано на проверку · {check.cited_evidence_ids.join(', ') || '—'}</p>
+                <p>В вердикте · {check.verdict_evidence_ids.join(', ') || '—'}</p>
+                {input && <p className="muted">Контекст фактчекера · {contextBytes([input])} · ID {input.selected_evidence_ids.join(', ')}</p>}
+                {input && <ContextSection label="Материалы проверки">
+                  {input.materials?.filter(material => check.cited_evidence_ids.includes(material.evidence_id) ||
+                    check.verdict_evidence_ids.includes(material.evidence_id)).map(material => <div key={material.evidence_id}>
+                    <a href={material.source.url} target="_blank" rel="noreferrer">{material.source.title}</a> · <code>{material.evidence_id}</code>
+                    <p>{material.fragment}</p>
+                  </div>)}
+                </ContextSection>}
+                {check.diagnostic_code && <code>{check.diagnostic_code}</code>}
+              </div>
+            }) : <p>{noData}</p>}
+          </ContextSection>
+        </div>
+      </details>
+    })}
+    <details className="inspect-card">
+      <summary><strong>Фактчекер</strong> <span>{statuses[result?.verification_status ??
+        trace.findLast(entry => entry.role === 'factchecker')?.status ?? 'not_run']}</span></summary>
       <div>
-        {context.country_key && <p>{countryName(context.country_key, context.year)} · {context.year}</p>}
-        {context.materials?.map(material => <div className="evidence" key={material.evidence_id}>
-          <p>{material.fragment}</p>
-          <a href={material.source.url} target="_blank" rel="noreferrer">{material.source.title}</a>
-        </div>)}
-        <p className="muted">Свидетельства · {context.selected_evidence_ids.join(', ') || noData}</p>
-        {!!context.selected_recording_ids.length && <p className="muted">Записи · {context.selected_recording_ids.join(', ')}</p>}
-        {!!context.excluded.length && <div>
-          <h4>Исключённые материалы</h4>
-          <ul>{context.excluded.map((item, index) =>
-            <li key={`${item.id}-${index}`}>{item.id} · {exclusionReasons[item.reason] ?? item.reason}</li>)}</ul>
-        </div>}
+        <p>{scope || noData}</p>
+        <p>Проверяет соответствие тезисов фрагментам источников.</p>
+        <p>Тезисов получено · {result?.factchecks?.length ?? noData}</p>
+        <p>Контекст проверок суммарно · {contextBytes(contexts.filter(context => context.role === 'factchecker'))}</p>
       </div>
     </details>
+  </div>
 }
 
 function Journal({ entries }: { entries: JournalEntry[] }) {
@@ -155,23 +223,26 @@ function ResearchWaiting({ waiting, retry }: { waiting: NonNullable<Investigatio
   </div>
 }
 
-export function Lab({ subject, investigation, current, media, retry, mediaOnly = false }: {
-  subject: Era | ClassicalWork; investigation: Investigation; current?: Recording; media: ReactNode; retry: () => void; mediaOnly?: boolean
+export function Lab({ subject, investigation, current, media, retry, cancel, mediaOnly = false }: {
+  subject: Era | ClassicalWork; investigation: Investigation; current?: Recording; media: ReactNode
+  retry: () => void; cancel: () => void; mediaOnly?: boolean
 }) {
   const [tab, setTab] = useState<Tab>('results')
   const tabButtons = useRef<Partial<Record<Tab, HTMLButtonElement | null>>>({})
-  const { entries, error, result, trace, waiting } = investigation
-  const running = !error && !result && !waiting
+  const { entries, error, result, trace, waiting, cancelled } = investigation
+  const running = !error && !result && !waiting && !cancelled
   const done = new Set(trace.filter(entry => entry.event === 'agent_finished').map(entry => entry.role))
   const active = roles.filter(role => !done.has(role) && trace.some(entry => entry.role === role && entry.event === 'agent_started'))
   const verification = trace.some(entry => entry.event === 'verification_started')
   const failed = !!error || result?.status === 'failed'
-  const status = waiting ? 'Ожидание слота' : failed ? 'Ошибка исследования' : running ? 'В процессе исследования'
+  const status = cancelled ? statuses.cancelled : waiting ? 'Ожидание слота' : failed ? 'Ошибка исследования' : running ? 'В процессе исследования'
     : result?.status === 'ok' ? 'Исследование завершено' : statuses[result?.status ?? ''] ?? 'Нет результатов'
   const work = 'id' in subject ? subject : null
   const title = 'country_key' in subject
     ? `${countryName(subject.country_key, subject.year)} • ${subject.year}` : subject.title
-  const tone = failed ? 'failed' : result?.status === 'partial' ? 'partial' : result?.status ?? 'running'
+  const tone = cancelled ? 'empty' : failed ? 'failed' : result?.status ?? 'running'
+  const missing = result?.status === 'partial' ? cards.filter(card =>
+    !result.published_claims.some(claim => claim.role === card.role)).map(card => card.title) : []
   const stage = verification ? 'Фактчекер проверяет утверждения'
     : active.length ? active.map(role => agents[role]).join(', ')
     : done.size === roles.length ? 'Подготовка результатов' : 'Подключение к агентам…'
@@ -183,14 +254,18 @@ export function Lab({ subject, investigation, current, media, retry, mediaOnly =
         <span className={`status-pill ${tone}`} role="status"><i />{status}</span>
       </div>
       <div className="lab-run"><strong>{title}</strong>
-        <Stopwatch since={entries[0]?.received} elapsed={result?.elapsed_ms ?? (error && entries.length
+        <Stopwatch since={entries[0]?.received} elapsed={result?.elapsed_ms ?? ((error || cancelled) && entries.length
           ? entries.at(-1)!.received - entries[0].received : undefined)} />
       </div>
       {work && <p className="classic-period">{work.composer} · {work.country} · {work.period ?? work.year}</p>}
       <progress className={tone} aria-label="Прогресс исследования" max={roles.length}
         value={waiting ? 0 : running ? (done.size && !verification ? done.size : undefined) : roles.length} />
       {waiting && <ResearchWaiting waiting={waiting} retry={retry} />}
-      {running && <p className="lab-stage">{stage}{done.size > 0 && ` · ${done.size} из ${roles.length} агентов завершили работу`}</p>}
+      {running && <p className="lab-stage">{stage}{done.size > 0 && ` · ${done.size} из ${roles.length} агентов завершили работу`}
+        {' '}<button className="lab-action" type="button" onClick={cancel}>Отменить исследование</button>
+      </p>}
+      {cancelled && <button className="lab-action" type="button" onClick={retry}>Повторить исследование</button>}
+      {!!missing.length && <p className="lab-stage">Без подтверждённых результатов · {missing.join(', ')}</p>}
       {failed && <div className="lab-error" role="alert">
         <p>{error || 'Агенты завершили работу с ошибкой.'}</p>
         <button className="outline-button" type="button" onClick={retry}>Повторить исследование</button>
@@ -214,16 +289,16 @@ export function Lab({ subject, investigation, current, media, retry, mediaOnly =
           onClick={() => setTab(id)}>{tabLabels[id]}</button>)}
       </div>
       {tabs.map(id => <div key={id} id={`panel-${id}`} role="tabpanel" tabIndex={0} aria-labelledby={`tab-${id}`} hidden={tab !== id}>
-        {id === 'results' && <Results result={result} current={current} running={running} classical={Boolean(work)} />}
-        {id === 'context' && <Inspector contexts={result?.context_inspector} />}
+        {id === 'results' && <Results result={result} current={current} running={running} work={work} />}
+        {id === 'context' && <Inspector result={result} trace={trace} />}
         {id === 'journal' && <Journal entries={entries} />}
       </div>)}
     </div>
   </aside>
 }
 
-export function ExpandedLab({ investigation, retry }: { investigation: Investigation; retry: () => void }) {
-  const { result, trace, runId, diagnostic, error, waiting } = investigation
+export function ExpandedLab({ investigation, retry, cancel }: { investigation: Investigation; retry: () => void; cancel: () => void }) {
+  const { result, trace, runId, diagnostic, error, waiting, cancelled } = investigation
   const rows = result?.agent_trace ?? trace
   const stats = [
     ['Длительность', result ? duration(result.elapsed_ms) : noData],
@@ -240,6 +315,10 @@ export function ExpandedLab({ investigation, retry }: { investigation: Investiga
       <p className="muted run-id">Run ID · <code>{runId || noData}</code></p>
       {error && <p className="inline-error">{error} {diagnostic && <code>{diagnostic}</code>}</p>}
       {waiting && <ResearchWaiting waiting={waiting} retry={retry} />}
+      {cancelled && <p role="status">{statuses.cancelled}{' '}
+        <button className="lab-action" type="button" onClick={retry}>Повторить исследование</button></p>}
+      {!cancelled && !result && !error && !waiting &&
+        <button className="lab-action" type="button" onClick={cancel}>Отменить исследование</button>}
     </header>
     <dl className="metric-grid">
       {stats.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
@@ -275,7 +354,7 @@ export function ExpandedLab({ investigation, retry }: { investigation: Investiga
       </table>
     </div> : <p className="empty-text">{noData}</p>}
     <h2><BookOpen size={18} /> Context Inspector</h2>
-    <Inspector contexts={result?.context_inspector} />
+    <Inspector result={result} trace={rows} />
     <h2>Evaluation</h2>
     <p className="empty-text">{noData}</p>
   </section>
