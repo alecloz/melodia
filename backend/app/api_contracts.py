@@ -3,7 +3,7 @@ from uuid import UUID
 
 from pydantic import Field, HttpUrl, StringConstraints, field_validator
 
-from backend.app.agents.contracts import AgentContract, Country, EraRequest, Role, Year
+from backend.app.agents.contracts import AgentContract, Country, EraRequest, MusicCategory, MusicEntity, Role, Year
 from backend.app.catalog.repository import CatalogRecording, CatalogSource
 
 
@@ -41,6 +41,10 @@ class PlaybackRequest(EraRequest):
     excluded_providers: list[PlaybackProviderKey] = Field(default_factory=list, max_length=3)
 
 
+class EraResearchRequest(EraRequest):
+    recording_id: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=128)] | None = None
+
+
 class PlaybackCandidate(AgentContract):
     provider: PlaybackProviderKey
     media_type: Literal["audio", "video"]
@@ -67,12 +71,14 @@ class ContextMaterial(AgentContract):
     evidence_id: str
     fragment: str
     source: CatalogSource
+    music_entity: MusicEntity | None = None
 
 
 class ResearchTarget(AgentContract):
     country_key: Country | None = None
     year: int
     work_id: str | None = None
+    recording_id: str | None = None
 
 
 class ContextMetadata(ResearchTarget):
@@ -84,6 +90,26 @@ class ContextMetadata(ResearchTarget):
     materials: list[ContextMaterial] = Field(default_factory=list)
     checked_claim_id: str | None = None
     checked_claim_role: Role | None = None
+    recordings: list["ContextRecording"] = Field(default_factory=list)
+
+
+class ContextRecording(AgentContract):
+    recording_id: str
+    title: str
+    artist: str
+    release_year: int
+
+
+class FactcheckEntry(AgentContract):
+    ref: int
+    role: Role
+    context_ref: str | None = None
+    published_claim_id: str | None = None
+    cited_evidence_ids: list[str]
+    verdict_evidence_ids: list[str]
+    verdict: Literal["supported", "contradicted", "insufficient"]
+    status: str
+    diagnostic_code: str | None = None
 
 
 class TraceEvent(AgentContract):
@@ -110,6 +136,13 @@ class AgentStatus(AgentContract):
     tool_calls: int
     source_count: int = 0
     published_words: int = 0
+    task: str = ""
+    search_queries: list[str] = Field(default_factory=list)
+    found_documents: int | None = None
+    formed_claims: int = 0
+    published_claims: int = 0
+    blocked_claims: int = 0
+    publication_diagnostic: str | None = None
 
 
 class SupportingSource(AgentContract):
@@ -122,10 +155,13 @@ class PublishedClaim(AgentContract):
     role: Role
     text: str
     recording_id: str | None = None
+    music_entity: MusicEntity | None = None
+    music_category: MusicCategory | None = None
     sources: list[SupportingSource]
 
 
 class ResearchResponse(ResearchTarget):
+    country: str | None = None
     run_id: UUID
     mode: str
     status: ResearchStatus
@@ -135,6 +171,7 @@ class ResearchResponse(ResearchTarget):
     agents: list[AgentStatus]
     agent_trace: list[TraceEvent]
     context_inspector: list[ContextMetadata]
+    factchecks: list[FactcheckEntry] = Field(default_factory=list)
     model_calls: int
     tool_calls: int
     blocked_claims: int

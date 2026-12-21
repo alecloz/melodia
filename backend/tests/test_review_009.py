@@ -1,12 +1,16 @@
 import json
 import re
+from urllib.parse import parse_qs, urlsplit
 
+import pytest
 import requests
 from fastapi.testclient import TestClient
 
+from backend.app.agents.contracts import EraRequest, Evidence
 from backend.app.agents.graph import ACTIVE_ROLES
 from backend.app.agents.llm import LLMReply, ToolCall
-from backend.app.catalog.repository import CatalogRepository
+from backend.app.agents.observability import RunControl
+from backend.app.catalog.repository import CatalogRecording, CatalogRepository, CatalogSource
 from backend.app.catalog.research_sources import WikimediaSources, select_fragment
 from backend.app.catalog.seed import seed_catalog
 from backend.app.main import create_app
@@ -43,6 +47,23 @@ class Model:
         }))
 
 
+class MusicHistoryModel(Model):
+    def complete(self, messages, tools, **kwargs):
+        reply = super().complete(messages, tools, **kwargs)
+        if self.role != "musicologist" or messages[-1]["role"] != "function":
+            return reply
+        snapshot = json.loads(messages[-1]["content"])
+        result = json.loads(reply.content)
+        for claim in result["claims"]:
+            claim["music_category"] = "premiere"
+            claim["music_entity"] = "composition" if snapshot["recordings"] else "classical_work"
+            if snapshot["recordings"]:
+                claim["recording_id"] = snapshot["recordings"][0]["recording_id"]
+        if snapshot["recordings"] and result["claims"]:
+            result["claims"].append({**result["claims"][0], "claim_id": "duplicate-wording"})
+        return LLMReply(content=json.dumps(result))
+
+
 def terminal(response):
     assert response.status_code == 200
     frames = response.text.strip().split("\n\n")
@@ -59,10 +80,12 @@ def test_classical_wikimedia_evidence_reaches_all_roles_and_the_same_publication
         if "/search/page?" in url:
             queries.append(url)
             return json.dumps({"pages": [{"id": 42, "key": "Moonlight_Sonata", "title": "Moonlight Sonata"}]})
+        if "Piano_Sonata_No." in url:
+            return "<p>Beethoven completed the Moonlight Sonata in 1801. Its premiere is not documented.</p>"
         return "<p>In 1801, the government in Vienna reviewed trade and opera funding, according to the archives.</p>"
 
     monkeypatch.setattr(WikimediaSources, "document", document)
-    with TestClient(create_app(repository=repo, model_factory=Model), base_url="http://localhost") as client:
+    with TestClient(create_app(repository=repo, model_factory=MusicHistoryModel), base_url="http://localhost") as client:
         client.app.state.research.source_provider = WikimediaSources(repo)
         response = client.post("/api/research/classical/stream", json={"work_id": "moonlight"})
         result = terminal(response)
@@ -70,8 +93,13 @@ def test_classical_wikimedia_evidence_reaches_all_roles_and_the_same_publication
         assert result["work_id"] == "moonlight" and result["recordings"] == []
         assert result["verification_status"] == "ok" and result["verified_claims"] == 5
         assert set(item["role"] for item in result["published_claims"]) == set(ACTIVE_ROLES)
-        assert len(set(queries)) == 5
+        music, = [item for item in result["published_claims"] if item["role"] == "musicologist"]
+        assert music["music_category"] == "premiere" and music["music_entity"] == "classical_work"
+        assert music["recording_id"] is None
+        assert len(set(queries)) == 6
         assert all(agent["source_count"] >= 1 for agent in result["agents"])
+        assert all(len(agent["search_queries"]) == (2 if agent["role"] == "musicologist" else 1)
+                   for agent in result["agents"])
         checks = [item for item in result["context_inspector"] if item["role"] == "factchecker"]
         assert {item["checked_claim_role"] for item in checks} == set(ACTIVE_ROLES)
         assert len({item["checked_claim_id"] for item in checks}) == 5
@@ -132,3 +160,109 @@ def test_date_alone_does_not_make_an_off_topic_fragment_economic_evidence():
     )
     assert "debt" in fragment
     assert "cavalry" not in fragment and "Russia" not in fragment
+
+
+def test_search_ranks_relevant_sources_deduplicates_and_runs_one_follow_up(tmp_path, monkeypatch):
+    repo = CatalogRepository(str(tmp_path / "catalog.db"))
+    provider = WikimediaSources(repo)
+    queries = []
+    weak = "В 1987 году комиссия обсудила исполнение решений правительства СССР."
+    strong = "В 1987 году правительство СССР обсуждало политические реформы и выборы в местные советы."
+    html = {
+        "Foreign": "<p>В 1987 году парламент Франции назначил новые выборы.</p>",
+        "Weak": f"<p>{weak}</p>",
+        "Mirror": f"<p>{weak}</p>",
+        "Strong": f"<p>{strong}</p>",
+    }
+
+    def document(url):
+        path = urlsplit(url)
+        if path.query:
+            queries.append(parse_qs(path.query)["q"][0])
+            keys = ["Weak", "Foreign", "Mirror"] if len(queries) == 1 else ["Weak", "Strong"]
+            return json.dumps({"pages": [{"key": key, "title": key} for key in keys]})
+        return html[path.path.split("/")[-2]]
+
+    monkeypatch.setattr(provider, "document", document)
+    found = provider.find(EraRequest(country_key="RU", year=1987), "political_scientist", RunControl(lambda _: None))
+    assert found.queries == tuple(queries) and len(queries) == 2
+    assert all('"СССР" "1987"' in query for query in queries)
+    assert "дипломатия" in queries[1]
+    assert found.found_documents == 4 and not found.unavailable
+    assert [item.fragment for _, item in found.materials] == [strong, weak]
+    assert [item.evidence_id for _, item in found.materials] == ["W-P1", "W-P2"]
+
+
+def test_song_search_keeps_creation_chronology_and_rejects_another_song(tmp_path, monkeypatch):
+    repo = CatalogRepository(str(tmp_path / "catalog.db"))
+    seed_catalog(repo)
+    provider = WikimediaSources(repo)
+
+    def document(url):
+        path = urlsplit(url)
+        if path.query:
+            return json.dumps({"pages": [{"key": "other", "title": "Другая песня"}]})
+        if "%D0%BF%D0%B5%D1%81%D0%BD%D1%8F" in path.path:
+            return "<p>«Гру́ппа кро́ви» — песня советской группы «Кино», впервые исполненная в 1987 году.</p>"
+        return "<p>В 1988 году «Кино» включило другую песню в альбом «Группа крови».</p>"
+
+    monkeypatch.setattr(provider, "document", document)
+    found = provider.find(EraRequest(country_key="RU", year=1988), "musicologist", RunControl(lambda _: None))
+    assert len(found.queries) == 2
+    assert all(query.startswith('"Группа крови" "Кино"') and "1988" not in query for query in found.queries)
+    assert "аранжировка" in found.queries[0] and "songwriting" in found.queries[1]
+    assert "впервые исполненная в 1987 году" in found.materials[0][1].fragment
+    assert found.materials[0][1].music_entity == "composition"
+    assert all(source.title != "Другая песня · Wikipedia (CC BY-SA)" for source, _ in found.materials)
+
+
+def test_catalog_document_extracts_song_creation_from_publisher_article(tmp_path, monkeypatch):
+    repo = CatalogRepository(str(tmp_path / "catalog.db"))
+    provider = WikimediaSources(repo)
+    recording = CatalogRecording(recording_id="demo", title="Контур", artist="Трио", country_key="RU",
+                                 release_year=1988, evidence_ids=["E1"])
+    html = (
+        '<meta property="og:title" content="Интервью"> <p>Посторонняя навигация.</p>'
+        '<div itemprop="articleBody"><p>Участники трио вспоминали, как написали песню «Контур» в 1986 году.</p>'
+        '<div><p>При подготовке аранжировки музыканты несколько раз меняли партии инструментов.</p></div>'
+        '</div><p>Другая песня группы вышла в 1988 году.</p>'
+    )
+    monkeypatch.setattr(provider, "document", lambda url: html)
+    material = provider.publisher_material("https://www.nashe.ru/news/example-interview", recording)
+    assert material
+    source, fragment = material
+    assert source.title == "Интервью"
+    assert "1986" in fragment and "меняли партии инструментов" in fragment
+    assert "навигация" not in fragment and "Другая песня" not in fragment
+    unrelated = recording.model_copy(update={"title": "Другая песня"})
+    assert provider.publisher_material("https://www.nashe.ru/news/example-interview", unrelated) is None
+
+
+def test_selected_recording_history_survives_publication_gate_and_stays_in_scope(tmp_path):
+    repo = CatalogRepository(str(tmp_path / "catalog.db"))
+    seed_catalog(repo)
+    era = EraRequest(country_key="RU", year=1988)
+    repo.add_source(CatalogSource(source_id="demo", title="Архив", url="https://example.test/"))
+    repo.add_evidence(Evidence(
+        **era.model_dump(), source_id="demo", evidence_id="demo-premiere", role="musicologist",
+        fragment="Песня «Новый мотив» была впервые исполнена ансамблем «Пример» в 1986 году.",
+        music_entity="composition", music_recording_id="new-motif",
+    ))
+    repo.add_recording(CatalogRecording(
+        **era.model_dump(exclude={"year"}), release_year=era.year, recording_id="new-motif",
+        title="Новый мотив", artist="Пример", evidence_ids=["demo-premiere"],
+    ))
+    with TestClient(create_app(repository=repo, model_factory=MusicHistoryModel), base_url="http://localhost") as client:
+        target = {**era.model_dump(), "recording_id": "new-motif"}
+        response = client.post("/api/research/stream", json=target)
+        result = terminal(response)
+        assert result["recording_id"] == target["recording_id"]
+        music, = [claim for claim in result["published_claims"] if claim["role"] == "musicologist"]
+        assert music["recording_id"] == target["recording_id"] and music["music_category"] == "premiere"
+        assert music["sources"][0]["evidence_id"] == "demo-premiere"
+        assert "1986" in music["text"]
+        assert sum(check["role"] == "musicologist" for check in result["factchecks"]) == 1
+        context, = [entry for entry in result["context_inspector"] if entry["role"] == "musicologist"]
+        assert context["selected_recording_ids"] == ["new-motif"]
+        assert context["selected_evidence_ids"] == ["demo-premiere"]
+        assert client.post("/api/research/stream", json={**target, "year": 1987}).status_code == 404

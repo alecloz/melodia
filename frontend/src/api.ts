@@ -1,7 +1,7 @@
 export type Country = 'US' | 'ENGLAND' | 'RU'
 export type Era = { country_key: Country; year: number }
-export type ResearchQuery = Era | { work_id: string }
-type ResearchTarget = { country_key: Country | null; year: number; work_id?: string | null }
+export type ResearchQuery = (Era & { recording_id?: string }) | { work_id: string }
+type ResearchTarget = { country_key: Country | null; year: number; work_id?: string | null; recording_id?: string | null }
 export type Role = 'musicologist' | 'historian' | 'cultural_expert' | 'economist' | 'political_scientist'
 export type Agent = Role | 'factchecker'
 export type Source = { source_id: string; title: string; url: string }
@@ -35,6 +35,9 @@ export type Claim = {
   role: Role
   text: string
   recording_id?: string | null
+  music_entity?: 'composition' | 'recording' | 'album' | 'artist' | 'classical_work' | null
+  music_category?: 'composition_creation' | 'recording_process' | 'musical_features' | 'premiere'
+    | 'release' | 'popularity' | 'cultural_impact' | 'album_context' | null
   sources: { evidence_id: string; source: Source }[]
 }
 export type Context = ResearchTarget & {
@@ -46,15 +49,26 @@ export type Context = ResearchTarget & {
   excluded: { id: string; reason: string }[]
   checked_claim_id?: string | null
   checked_claim_role?: Role | null
+  recordings?: Pick<Recording, 'recording_id' | 'title' | 'artist' | 'release_year'>[]
 }
 export type Research = ResearchTarget & {
+  country?: string | null
   run_id: string
   status: string
   verification_status: string
   published_claims: Claim[]
-  agents: { role: Role; status: string; diagnostic_code?: string; model_calls: number; tool_calls: number }[]
+  agents: {
+    role: Role; status: string; diagnostic_code?: string | null; model_calls: number; tool_calls: number
+    task?: string; search_queries?: string[]; found_documents?: number | null; source_count?: number
+    formed_claims?: number; published_claims?: number; blocked_claims?: number; publication_diagnostic?: string | null
+  }[]
   agent_trace: Trace[]
   context_inspector: Context[]
+  factchecks?: {
+    ref: number; role: Role; context_ref?: string | null; published_claim_id?: string | null
+    cited_evidence_ids: string[]; verdict_evidence_ids: string[]; verdict: string
+    status: string; diagnostic_code?: string | null
+  }[]
   model_calls: number
   tool_calls: number
   blocked_claims: number
@@ -171,7 +185,8 @@ export async function researchStream(
   const classical = 'work_id' in query
   const matches = (data: ResearchTarget) => classical
     ? data.work_id === query.work_id
-    : !data.work_id && data.country_key === query.country_key && data.year === query.year
+    : !data.work_id && data.country_key === query.country_key && data.year === query.year &&
+      (data.recording_id ?? undefined) === query.recording_id
   const response = await request(classical ? 'research/classical/stream' : 'research/stream', signal, query, {
     headers: { 'X-Melodia-Research-Client': researchClientId() },
   })

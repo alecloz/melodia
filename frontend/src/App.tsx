@@ -67,8 +67,8 @@ export function App() {
       {view === 'classics' ? <Classics onBack={() => setView('map')} /> : <>
         {view === 'map' ? <Map era={state.era} onChoose={state.choose} onRandom={state.chooseRandom}
           randomBusy={state.randomBusy} randomError={state.randomError} onClassics={() => setView('classics')} />
-          : <ExpandedLab investigation={state.investigation} retry={state.retryResearch} />}
-        <Lab subject={state.era} investigation={state.investigation} current={state.selected} retry={state.retryResearch} mediaOnly={view === 'lab'}
+          : <ExpandedLab investigation={state.investigation} retry={state.retryResearch} cancel={state.cancelResearch} />}
+        <Lab subject={state.era} investigation={state.investigation} current={state.selected} retry={state.retryResearch} cancel={state.cancelResearch} mediaOnly={view === 'lab'}
           media={<EraMedia era={state.era} recordings={state.recordings} selected={state.selected} onSelect={state.setRecordingId}
             catalogError={state.catalogError} retryCatalog={state.retryCatalog} />} />
       </>}

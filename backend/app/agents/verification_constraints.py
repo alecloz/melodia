@@ -28,14 +28,77 @@ ONE_CHAMBER = re.compile(
 MAJORITY = re.compile(r"\b(?:majorit\w*|большинств\w*)\b")
 PARTY = re.compile(r"\b(?:republican\w*|республикан\w*|democrat\w*|демократ\w*)\b")
 
-EXACT_RATE = re.compile(
-    r"\b(?P<metric>unemployment(?:\s+rate)?|inflation(?:\s+rate)?|"
-    r"(?:уровень\s+)?безработиц[аы]|(?:уровень\s+)?инфляци[яи])"
-    r"\s+(?:was|hit|stood\s+at|reached|составил[аи]?|составлял[аи]?|достиг(?:ла)?)"
-    r"\s+(?P<value>\d+(?:[.,]\d+)?)\s*(?:%|percent\b|процент(?:а|ов)?\b)"
+RATE_METRIC = (
+    r"unemployment(?:\s+rate)?|inflation(?:\s+rate)?|"
+    r"(?:уровень\s+)?безработиц[аы]|(?:уровень\s+)?инфляци[яи]"
+)
+RATE_VERB = r"was|hit|stood\s+at|reached|составил[аи]?|составлял[аи]?|достиг(?:ла)?"
+PERCENT = r"(?P<value>\d+(?:[.,]\d+)?)\s*(?:%|percent\b|процент(?:а|ов)?\b)"
+EXACT_RATE = re.compile(rf"\b(?P<metric>{RATE_METRIC})\s+(?:{RATE_VERB})\s+{PERCENT}")
+
+MONTH_NAMES = (
+    ("january", "январ[ея]"), ("february", "феврал[ея]"), ("march", "март[еа]"),
+    ("april", "апрел[ея]"), ("may", "ма[ея]"), ("june", "июн[ея]"),
+    ("july", "июл[ея]"), ("august", "август[еа]"), ("september", "сентябр[ея]"),
+    ("october", "октябр[ея]"), ("november", "ноябр[ея]"), ("december", "декабр[ея]"),
+)
+PERIOD_PATTERN = re.compile(
+    r"\b(?:in|в)\s+(?:"
+    + "|".join(f"(?P<{english}>{english}|{russian})" for english, russian in MONTH_NAMES)
+    + rf")(?:\s+(?P<year>{YEAR})(?:\s+года?)?)?\b"
+    + rf"|\b(?P<year_end>(?:by|at)\s+the\s+end\s+of\s+|(?:к\s+концу|в\s+конце)\s+)"
+      rf"(?:(?P<end_year>{YEAR})(?:\s+года?)?|the\s+year|года)\b"
+)
+SENTENCES = re.compile(r"(?<=[.!?;])\s+|\n+")
+COORDINATED_PREDICATES = re.compile(r",?\s+(?:and|but|а|но)\s+")
+RATE_SUBJECT = re.compile(rf"^(?P<metric>{RATE_METRIC})\b")
+RATE_VALUE = re.compile(
+    rf"^(?:{RATE_VERB}|peaked\s+at)\s+"
+    rf"(?:(?:a|an)\s+(?:\w+\s+){{0,3}}(?:high|low|level|record)\s+of\s+)?{PERCENT}"
+)
+GEOGRAPHIC_QUALIFIER = re.compile(
+    rf"^(?:in|в)\s+(?P<place>[\w-]+(?:\s+[\w-]+){{0,3}})\s+(?=(?:{RATE_VERB})\b)"
+)
+CAUSAL_RELATION = re.compile(
+    r"\b(?:потому\s+что|из-за|вследствие|благодаря|в\s+результате|"
+    r"следствием|причиной|прив[её]л[аои]?\s+к|вызва(?:л[аои]?|н[аоы]?)|"
+    r"because(?:\s+of)?|due\s+to|as\s+a\s+result\s+of|resulted\s+(?:in|from)|"
+    r"caused(?:\s+by)?|led\s+to|driven\s+by)\b"
+)
+MEASUREMENT_TERM = re.compile(
+    r"\b(?:индекс\w*|показател\w*|уров\w*|дол[яиюе]|цен\w*|"
+    r"rate|index|share|ratio|prices?)\b"
+)
+PERCENT_MEASUREMENT = re.compile(
+    rf"[\w\s’'–-]+(?:\([^()\n]+\)[\w\s’'–-]*)?"
+    rf"\s+(?:{RATE_VERB}|peaked\s+at|grew\s+by|вырос[аои]?\s+на)\s+{PERCENT}"
+    r"(?:\s+(?:in|for|в|за)\s+[\w\s-]+)?[.!]?"
 )
 MAJORITY_CLAUSES = re.compile(r"[.!?;,:\n]+")
 TIME_CLAUSES = re.compile(r"[.!?;\n]+")
+ENACTMENT_MONTH = re.compile(
+    rf"(?:^|[.!?;\n]\s*)(?:в\s+|\d{{1,2}}\s+)?"
+    rf"(?P<month>январ|феврал|март|апрел|ма|июн|июл|август|сентябр|октябр|ноябр|декабр)[аеюяй]?\s+"
+    rf"(?P<year>{YEAR})(?:\s+года)?\s+"
+    r"(?:после\s+[\w\s]{1,60}\s+)?(?:был\s+)?принят\s+(?:новый\s+)?"
+    r"закон\s+(?:ссср\s+)?[«“\"](?P<title>[^»”\"\n]+)[»”\"]"
+)
+TEST_FLIGHT_ORDINAL = re.compile(
+    r"\b(?P<ordinal>перв\w*|втор\w*|трет\w*|четв[её]рт\w*)\s+"
+    r"испытательн\w*\s+(?:пол[её]т\w*|мисси\w*)\b"
+)
+
+
+def _test_flight_ordinals(text: str) -> set[str]:
+    return {match["ordinal"][:4] for match in TEST_FLIGHT_ORDINAL.finditer(text)}
+
+
+def _enactment_months(text: str) -> dict[tuple[str, str], set[str]]:
+    months: dict[tuple[str, str], set[str]] = {}
+    for match in ENACTMENT_MONTH.finditer(text):
+        key = (" ".join(match["title"].split()), match["year"])
+        months.setdefault(key, set()).add(match["month"])
+    return months
 
 
 def _majority_scopes(text: str):
@@ -58,10 +121,76 @@ def _majority_scopes(text: str):
 def _rates(text: str) -> dict[str, set[Decimal]]:
     rates: dict[str, set[Decimal]] = {}
     for match in EXACT_RATE.finditer(text):
-        metric = match["metric"]
-        key = "unemployment" if "unemployment" in metric or "безработиц" in metric else "inflation"
-        rates.setdefault(key, set()).add(Decimal(match["value"].replace(",", ".")))
+        rates.setdefault(_rate_metric(match["metric"]), set()).add(Decimal(match["value"].replace(",", ".")))
     return rates
+
+
+def _rate_metric(metric: str) -> str:
+    return "unemployment" if "unemployment" in metric or "безработиц" in metric else "inflation"
+
+
+def _dated_rates(text: str):
+    """Bind the percent to the period of its own predicate, including shared subjects."""
+    for sentence in SENTENCES.split(text):
+        metric = place = preceding_year = None
+        for clause in COORDINATED_PREDICATES.split(sentence):
+            clause = clause.strip()
+            periods = list(PERIOD_PATTERN.finditer(clause))
+            period = periods[0] if len(periods) == 1 else None
+            if period and not period.start():
+                clause = clause[period.end():].lstrip(" ,")
+
+            subject = RATE_SUBJECT.match(clause)
+            if subject:
+                metric = _rate_metric(subject["metric"])
+                clause = clause[subject.end():].lstrip()
+                inline_period = PERIOD_PATTERN.match(clause)
+                if inline_period:
+                    clause = clause[inline_period.end():].lstrip(" ,")
+                qualifier = GEOGRAPHIC_QUALIFIER.match(clause)
+                place = qualifier["place"] if qualifier else None
+                if qualifier:
+                    clause = clause[qualifier.end():]
+
+            value = RATE_VALUE.match(clause)
+            if not subject and not value:
+                metric = place = preceding_year = None
+            if not period or not metric:
+                continue
+            year = period["year"] or period["end_year"]
+            if value:
+                name = "year_end" if period["year_end"] else next(
+                    english for english, _ in MONTH_NAMES if period[english]
+                )
+                yield metric, place, Decimal(value["value"].replace(",", ".")), name, year or preceding_year
+            if year:
+                preceding_year = year
+
+
+def _has_mismatched_rate_period(claim: str, fragments: list[str]) -> bool:
+    cited = [item for fragment in fragments for item in _dated_rates(fragment)]
+    for metric, place, value, period, year in _dated_rates(claim):
+        comparable = [
+            (source_period, source_year)
+            for source_metric, source_place, source_value, source_period, source_year in cited
+            if source_metric == metric and source_value == value
+            and (not place or not source_place or place == source_place)
+        ]
+        if comparable and not any(
+            period == source_period and (not year or not source_year or year == source_year)
+            for source_period, source_year in comparable
+        ):
+            return True
+    return False
+
+
+def _only_percentage_measurements(fragments: list[str]) -> bool:
+    sentences = [sentence.strip() for fragment in fragments for sentence in SENTENCES.split(fragment) if sentence.strip()]
+    return bool(sentences) and all(
+        MEASUREMENT_TERM.search(sentence) and not CAUSAL_RELATION.search(sentence)
+        and PERCENT_MEASUREMENT.fullmatch(sentence)
+        for sentence in sentences
+    )
 
 
 def unsupported_relation(claim: str, fragments: list[str]) -> tuple[str, str] | None:
@@ -84,6 +213,17 @@ def unsupported_relation(claim: str, fragments: list[str]) -> tuple[str, str] | 
         if start in open_years and (start, end) not in evidence_ranges and not SUBPERIOD.search(claim[:period.start()]):
             return "UNSUPPORTED_PERIOD_END", "Открытый период в источнике не подтверждает названный год окончания."
 
+    enacted = _enactment_months("\n".join(evidence))
+    for law, stated in _enactment_months(claim).items():
+        supplied = enacted.get(law, set())
+        if len(stated) == len(supplied) == 1 and stated != supplied:
+            return "UNSUPPORTED_ENACTMENT_MONTH", "Месяц принятия названного закона отличается от месяца в свидетельстве."
+
+    stated_ordinals = _test_flight_ordinals(claim)
+    cited_ordinals = _test_flight_ordinals("\n".join(evidence))
+    if len(stated_ordinals) == len(cited_ordinals) == 1 and stated_ordinals != cited_ordinals:
+        return "UNSUPPORTED_FLIGHT_ORDINAL", "Порядковый номер испытательного полёта отличается от указанного в источнике."
+
     cited_majorities = [item for fragment in evidence for item in _majority_scopes(fragment)]
     for actor, scope in _majority_scopes(claim):
         if scope != "both":
@@ -98,4 +238,8 @@ def unsupported_relation(claim: str, fragments: list[str]) -> tuple[str, str] | 
         supplied = evidence_rates.get(metric, set())
         if len(stated) == len(supplied) == 1 and stated != supplied:
             return "UNSUPPORTED_EXACT_RATE", "Точное значение показателя отличается от значения в свидетельстве."
+    if _has_mismatched_rate_period(claim, evidence):
+        return "UNSUPPORTED_RATE_PERIOD", "Свидетельство относит указанное значение показателя к другому периоду."
+    if CAUSAL_RELATION.search(claim) and _only_percentage_measurements(evidence):
+        return "MISSING_CAUSAL_EVIDENCE", "Приведённые измерения не подтверждают заявленную причинную связь."
     return None

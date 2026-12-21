@@ -177,6 +177,16 @@ def test_research_runs_fixed_workflow_and_publishes_only_verified_claims(client,
     assert result["tool_calls"] == 5
     assert result["blocked_claims"] == 1
     assert result["verified_claims"] == 5
+    economy, = [agent for agent in result["agents"] if agent["role"] == "economist"]
+    assert (economy["formed_claims"], economy["published_claims"], economy["blocked_claims"]) == (1, 0, 1)
+    assert economy["publication_diagnostic"] == "ALL_CLAIMS_BLOCKED"
+    assert economy["found_documents"] is None
+    rejected, = [check for check in result["factchecks"] if check["published_claim_id"] is None]
+    assert rejected["role"] == "economist"
+    verification, = [context for context in result["context_inspector"]
+                     if context["checked_claim_id"] == rejected["context_ref"]]
+    assert set(rejected["cited_evidence_ids"]).issubset(verification["selected_evidence_ids"])
+    assert "text" not in rejected and "reason" not in rejected
     assert result["token_usage"] is None
     assert [item["recording_id"] for item in result["recordings"]] == ["queen-1975"]
     assert {claim["role"] for claim in result["published_claims"]} == set(ACTIVE_ROLES) - {"economist"}

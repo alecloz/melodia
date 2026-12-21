@@ -19,7 +19,7 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 from backend.app.agents.contracts import ClassicalRequest, ClassicalScope, EraRequest, ResearchScope
 from backend.app.agents.observability import RunControl
 from backend.app.api_contracts import (
-    CatalogQuery, CatalogResponse, ErrorResponse, HealthResponse,
+    CatalogQuery, CatalogResponse, EraResearchRequest, ErrorResponse, HealthResponse,
     PlaybackCandidate, PlaybackRequest, PlaybackResponse, ResearchResponse,
 )
 from backend.app.api_research import ModelFactory, ResearchService, api_error
@@ -211,10 +211,11 @@ def create_app(
         """List distinct eras with at least one recording in the catalog."""
         return request.app.state.catalog.list_recorded_eras()
 
-    @app.post("/api/research", tags=["Research"], responses=error_responses(422, 429, 500, 503))
-    async def research(era: EraRequest, request: Request, research_client: ResearchClient = None) -> ResearchResponse:
+    @app.post("/api/research", tags=["Research"], responses=error_responses(404, 422, 429, 500, 503))
+    async def research(selection: EraResearchRequest, request: Request, research_client: ResearchClient = None) -> ResearchResponse:
         """Run five research agents, verify their findings and return the publishable result."""
-        job = request.app.state.research.start(era, client_id=research_client)
+        era = EraRequest(country_key=selection.country_key, year=selection.year)
+        job = request.app.state.research.start(era, client_id=research_client, recording_id=selection.recording_id)
         if isinstance(job, ErrorResponse):
             return error_json(job)
 
@@ -250,12 +251,13 @@ def create_app(
                 ),
                 "content": {"text/event-stream": {"schema": {"type": "string"}}},
             },
-            **error_responses(422, 429, 500),
+            **error_responses(404, 422, 429, 500),
         },
     )
-    async def stream(era: EraRequest, request: Request, research_client: ResearchClient = None):
+    async def stream(selection: EraResearchRequest, request: Request, research_client: ResearchClient = None):
         """Stream progress using a POST body. Read incrementally with fetch or curl --no-buffer."""
-        return start_stream(era, request, research_client)
+        era = EraRequest(country_key=selection.country_key, year=selection.year)
+        return start_stream(era, request, research_client, recording_id=selection.recording_id)
 
     @app.post("/api/research/classical/stream", tags=["Research"], status_code=200, response_class=ResearchStream,
               responses=error_responses(422, 429, 500))
@@ -264,14 +266,14 @@ def create_app(
         scope = ClassicalScope(work_id=selection.work_id, **asdict(work))
         return start_stream(scope, request, research_client)
 
-    def start_stream(era: ResearchScope, request: Request, research_client: UUID | None):
+    def start_stream(era: ResearchScope, request: Request, research_client: UUID | None, *, recording_id: str | None = None):
         loop = asyncio.get_running_loop()
         messages: asyncio.Queue[tuple[str, BaseModel]] = asyncio.Queue()
 
         def send(name: str, data: BaseModel) -> None:
             loop.call_soon_threadsafe(messages.put_nowait, (name, data))
 
-        job = request.app.state.research.start(era, send, client_id=research_client)
+        job = request.app.state.research.start(era, send, client_id=research_client, recording_id=recording_id)
         if isinstance(job, ErrorResponse):
             return error_json(job)
 

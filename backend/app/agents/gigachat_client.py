@@ -13,8 +13,10 @@ from dotenv import load_dotenv
 from gigachat import GigaChat
 from gigachat.exceptions import LengthFinishReasonError, RateLimitError, ResponseError
 from gigachat.models import Chat
+from pydantic import TypeAdapter
 
 from backend.app.agents.concurrency import GIGACHAT_LIMITER
+from backend.app.agents.contracts import MusicCategory, MusicEntity
 from backend.app.agents.llm import (
     LLMReply,
     ModelCallError,
@@ -120,6 +122,13 @@ def research_result_tool(messages: list[dict]) -> dict:
     if snapshot.get("role"):
         fields["role"]["enum"] = [snapshot["role"]]
         claim_fields["role"]["enum"] = [snapshot["role"]]
+    if snapshot.get("role") == "musicologist":
+        claim_fields["music_entity"] = TypeAdapter(MusicEntity).json_schema()
+        claim_fields["music_category"] = TypeAdapter(MusicCategory).json_schema()
+        required = fields["claims"]["items"]["required"]
+        required.extend(("music_entity", "music_category"))
+        if recording_ids:
+            required.append("recording_id")
     return tool
 
 

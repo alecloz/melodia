@@ -20,6 +20,7 @@ export type Investigation = {
   error: string
   diagnostic?: string
   waiting?: 'retrying' | 'manual'
+  cancelled?: boolean
 }
 const freshRun = (): Investigation => ({ runId: '', entries: [], trace: [], result: null, error: '' })
 const retryDelays = [2000, 4000, 8000]
@@ -27,14 +28,14 @@ const retryDelays = [2000, 4000, 8000]
 export function useInvestigation(query: ResearchQuery | null) {
   const [snapshot, setSnapshot] = useState<{ query: ResearchQuery; investigation: Investigation } | null>(null)
   const [researchAttempt, setResearchAttempt] = useState(0)
-  const research = useRef<{ controller: AbortController; settled: boolean } | null>(null)
+  const research = useRef<{ controller: AbortController; settled: boolean; interrupt: () => void } | null>(null)
   const completed = useRef<{ query: ResearchQuery; attempt: number } | null>(null)
 
   useEffect(() => {
     if (!query) return
     if (completed.current?.query === query && completed.current.attempt === researchAttempt) return
     const controller = new AbortController()
-    const run = { controller, settled: false }
+    const run = { controller, settled: false, interrupt }
     research.current = run
     let timer: number | undefined
     setSnapshot({ query, investigation: freshRun() })
@@ -114,5 +115,22 @@ export function useInvestigation(query: ResearchQuery | null) {
     setResearchAttempt(value => value + 1)
   }
 
-  return { investigation: snapshot && snapshot.query === query ? snapshot.investigation : freshRun(), retryResearch }
+  function cancelResearch() {
+    const run = research.current
+    if (!run || run.settled) return
+    run.interrupt()
+    run.settled = true
+    setSnapshot(current => {
+      if (!current || current.query !== query) return current
+      const { investigation } = current
+      return { query, investigation: {
+        ...investigation, waiting: undefined, cancelled: true,
+        entries: [...investigation.entries, {
+          event: 'research_cancelled', status: 'cancelled', run_id: investigation.runId, received: Date.now(),
+        }],
+      } }
+    })
+  }
+
+  return { investigation: snapshot && snapshot.query === query ? snapshot.investigation : freshRun(), retryResearch, cancelResearch }
 }

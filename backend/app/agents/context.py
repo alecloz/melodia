@@ -150,7 +150,7 @@ class ContextBuilder:
                     continue
 
                 payload["recordings"].append(
-                    recording.model_dump(mode="json")
+                    recording.model_dump(mode="json", exclude={"approved_playback"})
                 )
 
                 if not self._fits(payload):

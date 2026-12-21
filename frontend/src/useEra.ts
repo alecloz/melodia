@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Era, Recording } from './api'
 import { errorText, getCatalog, getEras } from './api'
 
@@ -13,7 +13,10 @@ export function useEra(researchEnabled = true) {
   const [recordingId, setRecordingId] = useState('')
   const [catalogError, setCatalogError] = useState('')
   const [catalogAttempt, setCatalogAttempt] = useState(0)
-  const { investigation, retryResearch } = useInvestigation(researchEnabled ? era : null)
+  const selected = recordings?.find(record => record.recording_id === recordingId) ?? recordings?.[0]
+  const focus = selected?.recording_id === recordings?.[0]?.recording_id ? undefined : selected?.recording_id
+  const query = useMemo(() => focus ? { ...era, recording_id: focus } : era, [era, focus])
+  const { investigation, retryResearch, cancelResearch } = useInvestigation(researchEnabled ? query : null)
   const [randomBusy, setRandomBusy] = useState(false)
   const [randomError, setRandomError] = useState('')
   const catalog = useRef<AbortController | null>(null)
@@ -75,8 +78,8 @@ export function useEra(researchEnabled = true) {
   }
 
   return {
-    era, recordings, selected: recordings?.find(record => record.recording_id === recordingId) ?? recordings?.[0],
+    era, recordings, selected,
     catalogError, investigation, randomBusy, randomError, choose, chooseRandom,
-    setRecordingId, retryResearch, retryCatalog,
+    setRecordingId, retryResearch, cancelResearch, retryCatalog,
   }
 }
