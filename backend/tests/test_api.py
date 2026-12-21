@@ -12,6 +12,7 @@ from backend.app.agents.contracts import EraRequest
 from backend.app.agents.graph import ACTIVE_ROLES
 from backend.app.agents.llm import FakeLLM, LLMReply, ToolCall
 from backend.app.agents.tools import ROLE_TOOLS
+from backend.app.catalog.curation import seed_builtin
 from backend.app.catalog.repository import CatalogRepository
 from backend.app.catalog.seed import seed_catalog
 from backend.app.main import create_app
@@ -326,6 +327,33 @@ def test_catalog_filters_by_country_and_year(client):
     assert client.get("/api/catalog", params={**ENGLAND, PRIVATE: "1"}).status_code == 422
 
 
+def test_packaged_catalog_multi_recording_selection_isolates_research(client, components):
+    seed_builtin(components[0])
+    era = {"country_key": "RU", "year": 1982}
+    listed = client.get("/api/catalog", params=era).json()["recordings"]
+    assert len(listed) >= 2
+    results = []
+    for recording in listed[:2]:
+        params = {**era, "recording_id": recording["recording_id"]}
+        events = sse_events(client.post("/api/research/stream", json=params))
+        assert events[0][1]["recording_id"] == params["recording_id"]
+        result = events[-1][1]
+        assert result["recording_id"] == params["recording_id"]
+        context = next(row for row in result["context_inspector"] if row["role"] == "musicologist")
+        assert context["selected_recording_ids"] == [params["recording_id"]]
+        assert set(context["selected_evidence_ids"]) == set(recording["evidence_ids"])
+        results.append(result)
+    assert results[0]["run_id"] != results[1]["run_id"]
+    assert all(claim["recording_id"] != listed[0]["recording_id"] for claim in results[1]["published_claims"])
+    playback = client.post("/api/playback", json={**era, "recording_id": "kino-1982-vosmiklassnitsa"})
+    assert playback.status_code == 200 and playback.json()["sources"][0]["provider"] == "youtube"
+    assert playback.json()["search_available"] is False
+    assert playback.json()["sources"][0]["verification"] == "playback_verified"
+    wrong_era = {**era, "year": 1981, "recording_id": listed[0]["recording_id"]}
+    assert client.post("/api/playback", json=wrong_era).status_code == 404
+    assert client.post("/api/research/stream", json=wrong_era).status_code == 404
+
+
 def test_catalog_eras_lists_only_distinct_eras_with_recordings(client, components):
     repo = components[0]
     original, = repo.find_recordings(EraRequest(**ENGLAND))
@@ -347,6 +375,8 @@ def test_playback_priority_exclusions_and_unknown_era(client, components):
     result = response.json()
     source, = result["sources"]
     assert result["status"] == "candidates_found"
+    assert result["search_available"] is True
+    assert source["verification"] == "source_found"
     assert source["provider"] == "bandcamp" and source["media_type"] == "audio"
     assert source["embed_url"].startswith("https://bandcamp.com/")
     assert source["duration_seconds"] == 288

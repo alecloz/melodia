@@ -343,3 +343,41 @@ Known limitations:
 - Full live regression of the final version remains pending.
 
 Next priority: TASK-011 Music Catalog.
+
+## TASK-011 · Музыкальный каталог
+
+21 декабря 2026 года, ветка `feature/011-music-catalog` от `e0351b3`. Каталог содержит 253 проверенные записи, включая 249 новых. Все 183 пары страны и года доступны, цель из 915 записей остаётся открытой. Во внешнем браузерном прогоне запустились восемь встроенных источников. Отдельно проверены все 11 контрольных эпох.
+
+Детерминированная регрессия прошла с 532 backend-тестами, 7 Vitest и 20 Playwright. Production Build прошёл. В регрессии использовались моки внешних сервисов. Живых запусков GigaChat не было. Статус **AWAITING_OWNER_APPROVAL**. [Отчёт, ограничения и команды](TASK-011-MUSIC-CATALOG.md).
+
+## TASK-011.1 · Доступность воспроизведения
+
+Подтверждён запуск 20 записей из 253, из них 13 для СССР / России, 3 для Англии и 4 для США. Сохранены 23 встраивания, в том числе RUTUBE с подтверждённой готовностью плеера и запуском той же записи через Bandcamp. Для Англии и США покрыты ранние, средние и более поздние записи до начала 2000-х. Поздние приоритеты 2018 и 2019 вернули YouTube 150.
+
+Детерминированная регрессия прошла с 533 backend-тестами, 7 Vitest и 22 Playwright. Production build прошёл. Офлайн-импорт дал 253 записи в 183 эпохах. Статус **AWAITING_OWNER_APPROVAL**. [Отчёт и матрица эпох](TASK-011-MUSIC-CATALOG.md#task-0111--доступность-воспроизведения).
+
+## TASK-011 / TASK-011.1 - Human Acceptance
+
+Date: 2026-12-21.
+Status: APPROVED WITH KNOWN LIMITATIONS.
+
+Catalog: 253 validated recordings.
+Coverage: 183 of 183 country-year combinations.
+Verified playback: 20 recordings.
+Regression: 533 backend, 7 Vitest, 22 Playwright.
+Production build: PASS.
+
+Owner manual acceptance:
+- Russia 2020: PASS.
+- USSR 1982 track switching: PASS.
+- USSR 1982 playback: 2 of 3 recordings available.
+- England 1981: PASS.
+- USA 1982: PASS.
+
+Known limitations:
+- Playback availability depends on external providers.
+- England and USA playback in the 2010s remains unverified.
+- Full catalog playback coverage is not achieved.
+- Random track selection is deferred.
+
+Next priority: TASK-012 Research Workflow Optimization.

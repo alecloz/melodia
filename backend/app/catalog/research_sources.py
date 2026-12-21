@@ -464,7 +464,9 @@ class ResearchLibrary:
         if self.recording and role == "musicologist":
             curated = [item for item in curated if item.evidence_id in self.recording.evidence_ids]
         external = self.materials.get(role, [])
-        return [*external, *curated] if role == "musicologist" else [*curated, *external]
+        if role == "musicologist" and not (self.recording and self.recording.provenance):
+            return [*external, *curated]
+        return [*curated, *external]
 
     def find_recordings(self, request: ResearchScope):
         if request != self.scope or not isinstance(request, EraRequest):

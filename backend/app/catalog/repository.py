@@ -1,6 +1,7 @@
 import sqlite3
 
 from contextlib import closing
+from datetime import date
 from pathlib import Path
 from typing import Literal
 
@@ -36,10 +37,16 @@ class CatalogSource(AgentContract):
         return value
 
 
+PlaybackVerification = Literal["source_found", "embed_confirmed", "playback_verified"]
+
+
 class ApprovedPlayback(AgentContract):
     provider: Literal["bandcamp", "rutube", "youtube"]
     embed_url: HttpUrl
     source_url: HttpUrl
+    verification: PlaybackVerification = "source_found"
+    checked_on: date | None = None
+    checked_region: NonEmptyString | None = None
 
     @model_validator(mode="after")
     def validate_provider(self):
@@ -54,7 +61,28 @@ class ApprovedPlayback(AgentContract):
                 or not (url.path or "").startswith(path)):
             raise ValueError("Expected an official provider embed URL")
         CatalogSource.validate_url(self.source_url)
+        if self.verification != "source_found" and (not self.checked_on or not self.checked_region):
+            raise ValueError("An embed or playback check needs a date and region")
         return self
+
+
+class RecordingProvenance(AgentContract):
+    first_release: NonEmptyString
+    origin_region: Literal["US", "GB-ENG", "SU", "RU"]
+    first_performance: NonEmptyString | None = None
+    external_ids: dict[str, NonEmptyString] = Field(default_factory=dict)
+
+    @field_validator("first_release", "first_performance")
+    @classmethod
+    def valid_release_date(cls, value):
+        if value is None:
+            return None
+        if len(value) not in (4, 7, 10):
+            raise ValueError("First release must be YYYY, YYYY-MM or YYYY-MM-DD")
+        padded = value + {4: "-01-01", 7: "-01", 10: ""}[len(value)]
+        if date.fromisoformat(padded).isoformat() != padded:
+            raise ValueError("Invalid first release")
+        return value
 
 
 class CatalogRecording(AgentContract):
@@ -70,13 +98,38 @@ class CatalogRecording(AgentContract):
         min_length=1
     )
     approved_playback: list[ApprovedPlayback] | None = None
+    provenance: RecordingProvenance | None = None
+
+    @model_validator(mode="after")
+    def validate_provenance(self):
+        if self.provenance is None:
+            return self
+        if int(self.provenance.first_release[:4]) != self.release_year:
+            raise ValueError("First public release must match the catalog year")
+        regions = {"US": {"US"}, "ENGLAND": {"GB-ENG"}, "RU": {"RU", "SU"}}
+        allowed = {"RU"} if self.country_key == "RU" and self.release_year > 1991 else regions[self.country_key]
+        if self.provenance.origin_region not in allowed:
+            raise ValueError("Artist origin is outside the country scope")
+        performance = self.provenance.first_performance
+        if performance:
+            release = self.provenance.first_release
+            precision = min(len(performance), len(release))
+            if performance[:precision] > release[:precision]:
+                raise ValueError("First performance must precede or coincide with first release")
+        return self
 
 
 class CatalogRepository:
     """SQLite-хранилище музыкального каталога."""
 
-    def __init__(self, db_path: str = "data/catalog.db"):
+    def __init__(
+        self, db_path: str = "data/catalog.db", *, held_ids: tuple[str, ...] = (), readonly: bool = False,
+    ):
         self.db_path = db_path
+        self.held_ids = held_ids
+        self.readonly = readonly
+        if readonly:
+            return
 
         Path(db_path).parent.mkdir(
             parents=True,
@@ -118,12 +171,16 @@ class CatalogRepository:
                     body TEXT NOT NULL,
                     expires_at INTEGER NOT NULL
                 );
+                CREATE TABLE IF NOT EXISTS catalog_snapshots (
+                    fingerprint TEXT PRIMARY KEY
+                );
             """)
 
     def _connect(self):
         conn = sqlite3.connect(
-            self.db_path,
+            Path(self.db_path).absolute().as_uri() + "?mode=ro" if self.readonly else self.db_path,
             timeout=5,
+            uri=self.readonly,
         )
 
         conn.execute("PRAGMA foreign_keys = ON")
@@ -143,6 +200,15 @@ class CatalogRepository:
             conn.execute(
                 "INSERT OR REPLACE INTO research_http_cache VALUES (?, ?, unixepoch() + 86400)", (url, body),
             )
+
+    def has_snapshot(self, fingerprint: str) -> bool:
+        with closing(self._connect()) as conn:
+            row = conn.execute("SELECT 1 FROM catalog_snapshots WHERE fingerprint = ?", (fingerprint,)).fetchone()
+        return row is not None
+
+    def mark_snapshot(self, fingerprint: str) -> None:
+        with closing(self._connect()) as conn, conn:
+            conn.execute("INSERT OR IGNORE INTO catalog_snapshots VALUES (?)", (fingerprint,))
 
     def add_source(self, source: CatalogSource):
         with closing(self._connect()) as conn, conn:
@@ -223,6 +289,42 @@ class CatalogRepository:
                 ),
             )
 
+    def seed_recordings(self, bundle, *, refresh_playback=False):
+        """Insert a validated seed atomically, accepting identical rows from older databases."""
+        with closing(self._connect()) as conn, conn:
+            conn.execute("BEGIN IMMEDIATE")
+            for recording, materials in bundle:
+                for source, evidence in materials:
+                    self._seed_row(conn, "sources", source.source_id, source, (source.source_id,))
+                    self._seed_row(conn, "evidence", evidence.evidence_id, evidence, (
+                        evidence.evidence_id, evidence.source_id, evidence.country_key, evidence.year, evidence.role,
+                    ))
+                row = conn.execute("SELECT payload FROM recordings WHERE recording_id = ?",
+                                   (recording.recording_id,)).fetchone()
+                if row and refresh_playback:
+                    current = CatalogRecording.model_validate_json(row[0])
+                    if current.model_copy(update={"approved_playback": recording.approved_playback}) != recording:
+                        raise ValueError(f"recordings conflict for {recording.recording_id}")
+                    if current.approved_playback != recording.approved_playback:
+                        conn.execute("UPDATE recordings SET payload = ? WHERE recording_id = ?",
+                                     (recording.model_dump_json(), recording.recording_id))
+                else:
+                    self._seed_row(conn, "recordings", recording.recording_id, recording, (
+                        recording.recording_id, recording.country_key, recording.release_year,
+                    ))
+
+    @staticmethod
+    def _seed_row(conn, table, row_id, model, columns):
+        # Table and column names are supplied only by seed_recordings.
+        key = {"sources": "source_id", "evidence": "evidence_id", "recordings": "recording_id"}[table]
+        existing = conn.execute(f"SELECT payload FROM {table} WHERE {key} = ?", (row_id,)).fetchone()
+        if existing:
+            if type(model).model_validate_json(existing[0]) != model:
+                raise ValueError(f"{table} conflict for {row_id}")
+            return
+        placeholders = ", ".join("?" for _ in range(len(columns) + 1))
+        conn.execute(f"INSERT INTO {table} VALUES ({placeholders})", (*columns, model.model_dump_json()))
+
     def find_recordings(
         self,
         request: EraRequest,
@@ -231,7 +333,7 @@ class CatalogRepository:
         with closing(self._connect()) as conn:
             rows = conn.execute(
                 """
-                SELECT payload
+                SELECT recording_id, payload
                 FROM recordings
                 WHERE country_key = ?
                   AND release_year = ?
@@ -240,19 +342,23 @@ class CatalogRepository:
                 (request.country_key, request.year),
             ).fetchall()
 
-        return [
-            CatalogRecording.model_validate_json(row[0])
-            for row in rows
+        recordings = [
+            CatalogRecording.model_validate_json(payload)
+            for recording_id, payload in rows if recording_id not in self.held_ids
         ]
+        return sorted(recordings, key=lambda item: (not item.approved_playback, item.approved_playback is not None))
 
     def list_recorded_eras(self) -> list[EraRequest]:
         with closing(self._connect()) as conn, conn:
+            hidden = ", ".join("?" for _ in self.held_ids)
+            where = f"WHERE recording_id NOT IN ({hidden})" if hidden else ""
             rows = conn.execute(
-                """
+                f"""
                 SELECT DISTINCT country_key, release_year
                 FROM recordings
+                {where}
                 ORDER BY country_key, release_year
-                """
+                """, self.held_ids,
             ).fetchall()
         return [EraRequest(country_key=country, year=year) for country, year in rows]
 

@@ -14,8 +14,12 @@ export function useEra(researchEnabled = true) {
   const [catalogError, setCatalogError] = useState('')
   const [catalogAttempt, setCatalogAttempt] = useState(0)
   const selected = recordings?.find(record => record.recording_id === recordingId) ?? recordings?.[0]
-  const focus = selected?.recording_id === recordings?.[0]?.recording_id ? undefined : selected?.recording_id
-  const query = useMemo(() => focus ? { ...era, recording_id: focus } : era, [era, focus])
+  const focus = selected?.recording_id
+  const catalogReady = recordings !== null || catalogError !== ''
+  const query = useMemo(() => {
+    if (!catalogReady) return null
+    return focus ? { ...era, recording_id: focus } : era
+  }, [era, focus, catalogReady])
   const { investigation, retryResearch, cancelResearch } = useInvestigation(researchEnabled ? query : null)
   const [randomBusy, setRandomBusy] = useState(false)
   const [randomError, setRandomError] = useState('')

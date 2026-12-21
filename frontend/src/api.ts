@@ -18,6 +18,7 @@ export type Candidate = {
   media_type: 'audio' | 'video'
   embed_url: string
   source_url: string
+  verification?: 'source_found' | 'embed_confirmed' | 'playback_verified'
 }
 export type Trace = {
   run_id: string
@@ -146,7 +147,7 @@ export const getEras = (signal: AbortSignal) => json<Era[]>('catalog/eras', sign
 export const getCatalog = (era: Era, signal: AbortSignal) =>
   json<{ recordings: Recording[] }>(`catalog?country_key=${era.country_key}&year=${era.year}`, signal)
 export const getPlayback = (era: Era, recordingId: string, excluded: Provider[], signal: AbortSignal) =>
-  json<{ sources: Candidate[] }>('playback', signal, {
+  json<{ sources: Candidate[]; search_available?: boolean }>('playback', signal, {
     ...era, recording_id: recordingId, excluded_providers: excluded,
   })
 

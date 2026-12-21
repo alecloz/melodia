@@ -29,8 +29,8 @@ async function mockAccount(page: Page, picture: string | null = null) {
   })
 }
 
-async function fixtures(page: Page, options: { long?: boolean; status?: string } = {}) {
-  const runs: Era[] = []
+async function fixtures(page: Page, options: { long?: boolean; status?: string; playbackUnavailable?: boolean } = {}) {
+  const runs: (Era & { recording_id?: string })[] = []
   await page.route('https://bandcamp.com/**', route => route.fulfill({ contentType: 'text/html', body: 'Test audio embed' }))
   await page.route('https://rutube.ru/**', route => route.fulfill({
     contentType: 'text/html',
@@ -50,18 +50,21 @@ async function fixtures(page: Page, options: { long?: boolean; status?: string }
           : url.searchParams.get('year') === '1975' ? [queen] : [] } })
       case '/api/playback': {
         const request = route.request().postDataJSON()
+        if (options.playbackUnavailable && request.recording_id === kino.recording_id) {
+          return route.fulfill({ json: { sources: [] } })
+        }
         return route.fulfill({ json: { sources: request.excluded_providers.includes('bandcamp') ? [
           { provider: 'rutube', media_type: 'video', embed_url: 'https://rutube.ru/play/embed/fixture', source_url: 'https://rutube.ru/video/fixture' },
         ] : [{ provider: 'bandcamp', media_type: 'audio', embed_url: 'https://bandcamp.com/EmbeddedPlayer/track=123/',
           source_url: 'https://bandcamp.com/fixture' }] } })
       }
       case '/api/research/stream': {
-        const era = route.request().postDataJSON() as Era
+        const era = route.request().postDataJSON() as Era & { recording_id?: string }
         runs.push(era)
         const run_id = `run-${era.country_key}-${era.year}`
         const event = { run_id, role: 'historian', elapsed_ms: 10, run_elapsed_ms: 10, call_count: 0 }
         const hasClaims = era.year === 1988
-        const selected = route.request().postDataJSON().recording_id
+        const selected = era.recording_id
         return route.fulfill({ contentType: 'text/event-stream', body:
           sse('research_started', { ...era, run_id }) +
           sse('agent_started', { ...event, event: 'agent_started', status: 'running' }) +
@@ -73,7 +76,7 @@ async function fixtures(page: Page, options: { long?: boolean; status?: string }
               search_queries: ['"СССР" "1988" история'], found_documents: 4, source_count: 1,
               formed_claims: 2, published_claims: 1, blocked_claims: 1,
             }] : [],
-            published_claims: hasClaims ? [...(selected ? [] : [{
+            published_claims: hasClaims ? [...(selected !== kino.recording_id ? [] : [{
               role: 'musicologist', claim_id: 'claim-1', text: 'Проверенная справка о первой записи. '.repeat(options.long ? 140 : 1).trim(),
               recording_id: kino.recording_id, music_entity: 'recording', music_category: 'recording_process',
               sources: [{ evidence_id: 'E1', source }],
@@ -326,6 +329,102 @@ test('preserves a single player across navigation and switches candidates via th
   expect(await iframe.evaluate(node => Math.abs(node.clientWidth / node.clientHeight - 16 / 9))).toBeLessThan(.02)
 })
 
+test('requires advancing playback and handles YouTube 150 with a provider fallback', async ({ page }) => {
+  await fixtures(page)
+  await page.addInitScript(() => {
+    class TestPlayer {
+      time = 0
+      destroy() {}
+      getCurrentTime() { return this.time }
+      constructor(_frame: HTMLIFrameElement, { events }: {
+        events: {
+          onReady: () => void
+          onStateChange: (event: { data: number; target: TestPlayer }) => void
+          onError: (event: { data: number }) => void
+        }
+      }) {
+        window.addEventListener('test-youtube-play', () => events.onStateChange({ data: 1, target: this }))
+        window.addEventListener('test-youtube-advance', () => { this.time = 1 })
+        window.addEventListener('test-youtube-error', () => events.onError({ data: 150 }))
+        events.onReady()
+        document.documentElement.dataset.youtubeReady = 'true'
+      }
+    }
+    Object.assign(window, { YT: { Player: TestPlayer } })
+  })
+  await page.route('https://www.youtube.com/**', route =>
+    route.fulfill({ contentType: 'text/html', body: 'Test video embed' }))
+  const exclusions: string[][] = []
+  await page.route('**/api/playback', route => {
+    const excluded = route.request().postDataJSON().excluded_providers
+    exclusions.push(excluded)
+    return route.fulfill({ json: { search_available: true, sources: excluded.length ? [{
+      provider: 'rutube', media_type: 'video', verification: 'embed_confirmed',
+      embed_url: 'https://rutube.ru/play/embed/fixture', source_url: 'https://rutube.ru/video/fixture',
+    }] : [{
+      provider: 'youtube', media_type: 'video', verification: 'source_found',
+      embed_url: 'https://www.youtube.com/embed/fixture', source_url: 'https://www.youtube.com/watch?v=fixture',
+    }] } })
+  })
+  await page.goto('/')
+  await expect(page.locator('html')).toHaveAttribute('data-youtube-ready', 'true')
+  const status = page.locator('.network-note')
+  await expect(status).toContainText('Источник найден. Запуск ещё не подтверждён.')
+  await page.evaluate(() => { window.dispatchEvent(new Event('test-youtube-play')) })
+  await expect(status).toContainText('Запуск ещё не подтверждён.')
+  await page.evaluate(() => { window.dispatchEvent(new Event('test-youtube-advance')) })
+  await expect(status).toContainText('Запуск в этом плеере подтверждён.')
+  await page.evaluate(() => { window.dispatchEvent(new Event('test-youtube-error')) })
+  await expect(page.locator('iframe')).toHaveAttribute('src', /rutube/)
+  await expect(status).toContainText('Встраивание проверено. Запуск ещё не подтверждён.')
+  await expect(status).toContainText('YouTube запретил встраивание этой записи (101/150).')
+  const rutube = page.frameLocator('iframe').locator('body')
+  await rutube.evaluate(() => {
+    const origin = new URL(document.referrer).origin
+    parent.postMessage({ type: 'player:changeState', data: { state: 'playing' } }, origin)
+    parent.postMessage({ type: 'player:adStart' }, origin)
+    parent.postMessage({ type: 'player:currentTime', data: { time: 0 } }, origin)
+    parent.postMessage({ type: 'player:currentTime', data: { time: 2 } }, origin)
+  })
+  await expect(status).toContainText('Запуск ещё не подтверждён.')
+  await rutube.evaluate(() => {
+    const origin = new URL(document.referrer).origin
+    parent.postMessage({ type: 'player:adEnd' }, origin)
+    parent.postMessage({ type: 'player:currentTime', data: { time: 0 } }, origin)
+    parent.postMessage({ type: 'player:currentTime', data: { time: 1 } }, origin)
+  })
+  await expect(status).toContainText('Запуск в этом плеере подтверждён.')
+  await rutube.evaluate(() => {
+    parent.postMessage({ type: 'player:error' }, new URL(document.referrer).origin)
+  })
+  await expect(page.getByText('Нет доступной записи для воспроизведения')).toBeVisible()
+  await expect(status).toContainText('RUTUBE сообщил об ошибке плеера.')
+  expect(exclusions).toEqual([[], ['youtube'], ['youtube', 'rutube']])
+})
+
+test('tries all saved URLs without requesting another provider search', async ({ page }) => {
+  await fixtures(page)
+  const tracks = ['111', '222']
+  let requests = 0
+  await page.route('**/api/playback', route => {
+    requests++
+    return route.fulfill({ json: { search_available: false, sources: tracks.map(track => ({
+      provider: 'bandcamp', media_type: 'audio', verification: 'playback_verified',
+      embed_url: `https://bandcamp.com/EmbeddedPlayer/track=${track}/`, source_url: 'https://bandcamp.com/fixture',
+    })) } })
+  })
+  await page.goto('/')
+  const frame = page.locator('iframe')
+  await expect(frame).toHaveAttribute('src', /track=111/)
+  await expect(page.locator('.network-note')).toContainText('Запуск проверен ранее.')
+  const next = page.getByRole('button', { name: 'Следующий источник' })
+  await next.click()
+  await expect(frame).toHaveAttribute('src', /track=222/)
+  await next.click()
+  await expect(page.getByText('Нет доступной записи для воспроизведения')).toBeVisible()
+  expect(requests).toBe(1)
+})
+
 test('tracks results, context and live events without leaking another recording’s history', async ({ page }) => {
   const runs = await fixtures(page)
   await page.goto('/')
@@ -338,7 +437,10 @@ test('tracks results, context and live events without leaking another recording�
   await expect(results.getByText('Премьера песни прошла на фестивале.')).toBeVisible()
   await expect(creation.getByText('Премьера песни прошла на фестивале.')).toHaveCount(0)
   expect(runs).toHaveLength(1)
+  expect(runs[0].recording_id).toBe(kino.recording_id)
+  await expect(page.getByText('1 из 2', { exact: true })).toBeVisible()
   await page.getByLabel('Композиция', { exact: true }).selectOption(second.recording_id)
+  await expect(page.getByText('2 из 2', { exact: true })).toBeVisible()
   await expect(page.getByText('Нет подтверждённых сведений о создании этой композиции.')).toBeVisible()
   await expect(results.getByText('Премьера песни прошла на фестивале.')).toBeVisible()
   expect(runs[1]).toMatchObject({ recording_id: second.recording_id })
@@ -357,6 +459,34 @@ test('tracks results, context and live events without leaking another recording�
   await page.getByLabel('Агент', { exact: true }).selectOption('historian')
   await expect(page.getByText('Завершение агента · Завершено')).toBeVisible()
   await expect(page.getByText('Начало исследования', { exact: false })).toHaveCount(0)
+})
+
+test('switches tracks explicitly after playback is exhausted and aborts the previous research', async ({ page }) => {
+  const runs = await fixtures(page, { playbackUnavailable: true })
+  await page.addInitScript(recordingId => {
+    const fetchResource = window.fetch
+    window.fetch = (input, init) => {
+      if (input !== '/api/research/stream' || JSON.parse(String(init?.body)).recording_id !== recordingId) {
+        return fetchResource(input, init)
+      }
+      sessionStorage.setItem('test-first-recording-started', 'true')
+      return new Promise((_resolve, reject) => {
+        init?.signal?.addEventListener('abort', () => {
+          sessionStorage.setItem('test-first-recording-aborted', 'true')
+          reject(init.signal?.reason)
+        }, { once: true })
+      })
+    }
+  }, kino.recording_id)
+  await page.goto('/')
+  await expect(page.getByText('Нет доступной записи для воспроизведения')).toBeVisible()
+  await expect.poll(() => page.evaluate(() => sessionStorage.getItem('test-first-recording-started'))).toBe('true')
+  await page.getByRole('button', { name: 'Следующая композиция' }).click()
+  await expect(page.getByText('2 из 2', { exact: true })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'СССР • 1988' })).toBeVisible()
+  await expect(page.locator('iframe')).toHaveAttribute('src', /bandcamp/)
+  await expect.poll(() => page.evaluate(() => sessionStorage.getItem('test-first-recording-aborted'))).toBe('true')
+  expect(runs).toEqual([{ country_key: 'RU', year: 1988, recording_id: second.recording_id }])
 })
 
 test('commits the keyboard and pointer selections, opens a non-empty random era and keeps classics separate', async ({ page }) => {

@@ -4,7 +4,7 @@ from uuid import UUID
 from pydantic import Field, HttpUrl, StringConstraints, field_validator
 
 from backend.app.agents.contracts import AgentContract, Country, EraRequest, MusicCategory, MusicEntity, Role, Year
-from backend.app.catalog.repository import CatalogRecording, CatalogSource
+from backend.app.catalog.repository import CatalogRecording, CatalogSource, PlaybackVerification
 
 
 PlaybackProviderKey = Literal["bandcamp", "rutube", "youtube"]
@@ -52,6 +52,7 @@ class PlaybackCandidate(AgentContract):
     source_url: HttpUrl
     duration_seconds: int | None = None
     thumbnail_url: HttpUrl | None = None
+    verification: PlaybackVerification = "source_found"
 
 
 class PlaybackResponse(AgentContract):
@@ -60,6 +61,7 @@ class PlaybackResponse(AgentContract):
     artist: str
     status: Literal["candidates_found", "unavailable"]
     sources: list[PlaybackCandidate]
+    search_available: bool = True
 
 
 class ExcludedMaterial(AgentContract):

@@ -27,7 +27,7 @@ from backend.app.auth import LOOPBACK, AuthSettings, GoogleOIDC, register_auth_r
 from backend.app.auth_store import AuthStore
 from backend.app.catalog.repository import CatalogRepository
 from backend.app.catalog.classical import WORKS
-from backend.app.catalog.seed import seed_catalog
+from backend.app.catalog.curation import HELD, seed_builtin
 from backend.app.music.factory import create_music_service
 from backend.app.music.models import Provider, Track
 from backend.app.music.service import MusicService
@@ -162,8 +162,8 @@ def create_app(
     async def lifespan(app: FastAPI):
         catalog = repository
         if catalog is None:
-            catalog = CatalogRepository()
-            seed_catalog(catalog)
+            catalog = CatalogRepository(held_ids=tuple(HELD))
+            seed_builtin(catalog)
         app.state.catalog = catalog
         app.state.music = music_service if music_service is not None else create_music_service()
         app.state.research = ResearchService(catalog, model_factory, max_researches)
@@ -304,13 +304,20 @@ def create_app(
             )
         else:
             candidates = [
-                PlaybackCandidate(**source.model_dump(), media_type="audio" if source.provider == "bandcamp" else "video")
+                PlaybackCandidate(
+                    provider=source.provider,
+                    embed_url=source.embed_url,
+                    source_url=source.source_url,
+                    media_type="audio" if source.provider == "bandcamp" else "video",
+                    verification=source.verification,
+                )
                 for provider in ("bandcamp", "rutube", "youtube") if provider not in body.excluded_providers
                 for source in recording.approved_playback if source.provider == provider
             ]
         return PlaybackResponse(
             recording_id=recording.recording_id, title=recording.title, artist=recording.artist,
             status="candidates_found" if candidates else "unavailable", sources=candidates,
+            search_available=recording.approved_playback is None,
         )
 
     return app
