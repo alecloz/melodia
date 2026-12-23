@@ -60,7 +60,7 @@ def test_grounded_role(registry):
 
     answer = LLMReply(content=json.dumps({
         "role": role, "status": "ok", "recording_ids": [],
-        "claims": [{"role": role, "claim_id": "C1", "text": fragment, "evidence_ids": [eid]}],
+        "claims": [{"text": fragment}],
     }))
     model = InspectModel([search(registry), answer])
     run = AgentHarness(model).run(registry)
@@ -71,9 +71,8 @@ def test_grounded_role(registry):
     data = json.loads(observed[1][0][-1]["content"])
     assert data["role"] == role and data["recordings"] == []
     material, = data["evidence"]
-    assert material["role"] == role and material["evidence_id"] == eid
-    assert material["source_id"] == source.source_id and material["fragment"] == fragment
-    assert material["country_key"] == ERA.country_key and material["year"] == ERA.year
+    assert material == {"fragment": fragment}
+    assert eid not in str(observed)
     assert run.result.status == "ok" and run.result.recording_ids == []
     assert run.result.claims[0].evidence_ids == [eid]
     assert run.model_calls == model.calls == 2 and run.tool_calls == 1
@@ -137,6 +136,9 @@ def test_invalid_result(registry, fault, reason):
     else:
         claim["recording_id"] = "queen-1975"
     run = AgentHarness(FakeLLM([search(registry), LLMReply(content=json.dumps(data))])).run(registry)
+    if fault in {"invented", "other_role"}:
+        assert run.result.claims[0].evidence_ids == []  # Isolated for SOURCE_MISSING at the gate.
+        return
     assert run.result.status == "invalid" and run.result.reason_code == reason
     assert not run.result.claims and not run.result.recording_ids
 

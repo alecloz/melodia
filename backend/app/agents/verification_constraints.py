@@ -4,6 +4,8 @@ import re
 import unicodedata
 from decimal import Decimal
 
+from backend.app.agents.evidence_quality import passage_issue
+
 
 YEAR = r"[12]\d{3}"
 YEAR_RANGE = re.compile(rf"\b({YEAR})(?:\s*[-–—−]\s*|\s+(?:по|до|to|through)\s+)({YEAR})\b")
@@ -193,10 +195,77 @@ def _only_percentage_measurements(fragments: list[str]) -> bool:
     )
 
 
+TREATY_ROLES = {
+    "party": r"сторон(?:а|ами|ы|ой) (?:соглашени\w*|договор\w*)|part(?:y|ies) to the (?:agreement|treaty)",
+    "guarantor": r"гарант(?:ами|ом|ы)?\b|guarantors?\b",
+    "mediator": r"посредник(?:ами|ом|и)?\b|mediators?\b",
+    "observer": r"наблюдател(?:ями|ем|и|ь)\b|observers?\b",
+}
+ACTOR = r"(?:[A-ZА-ЯЁ]{2,}|[A-ZА-ЯЁ][а-яёa-z-]+)(?: (?:и|and) (?:[A-ZА-ЯЁ]{2,}|[A-ZА-ЯЁ][а-яёa-z-]+))?"
+ROLE_LINK = r"(?i:\s+(?:(?:были|был[ао]?|стали|выступили|выступали|выступил[аи]?|являлись|является|were|was|acted as|—|–)\s+)?(?:в качестве )?)"
+ROLE_PATTERNS = [
+    (role, re.compile(pattern))
+    for role, label in TREATY_ROLES.items()
+    for pattern in (
+        rf"\b(?P<actor>{ACTOR}){ROLE_LINK}(?i:{label})",
+        rf"(?i:\b(?:{label})){ROLE_LINK}(?P<actor>{ACTOR})\b",
+    )
+]
+
+
+def participant_roles(text: str) -> dict[str, set[str]]:
+    roles = {}
+    for role, pattern in ROLE_PATTERNS:
+        for match in pattern.finditer(text):
+            for actor in re.split(" и | and ", match["actor"]):
+                roles.setdefault(actor, set()).add(role)
+    return roles
+
+
+MONEY = re.compile(r"(?<![\d.,])(\d+(?:[.,]\d+)?)\s*(рубл\w*|доллар\w*|фунт\w*|dollars?|pounds?|roubles?|rubles?|usd|gbp|rub)\b")
+
+
+def currencies(text: str) -> dict[Decimal, set[str]]:
+    values = {}
+    for amount, unit in MONEY.findall(text):
+        if unit.startswith(("руб", "rub", "roub")):
+            currency = "RUB"
+        elif unit.startswith(("фунт", "pound", "gbp")):
+            currency = "GBP"
+        else:
+            currency = "USD"
+        values.setdefault(Decimal(amount.replace(",", ".")), set()).add(currency)
+    return values
+
+
+STRONG_QUALIFIERS = (
+    (r"единственн\w*|only time|sole", r"единственн\w*|лишь раз|only (?:time|occasion|one|instance)|sole|just once"),
+    (r"одновременно|simultaneously", r"одновременн\w*|в одно и то же время|simultaneous\w*|concurrently|at the same time|same week"),
+    (r"впервые|for the first time", r"впервые|перв\w*|дебют\w*|first|debut\w*|premiere\w*"),
+    (r"последн\w*|last ever", r"последн\w*|финальн\w*|last|final|closing"),
+    (r"крупнейш\w*|largest", r"крупнейш\w*|крупнее всех|largest|biggest|greatest"),
+    (r"сам\w+ популярн\w*|most popular", r"сам\w+ популярн\w*|most popular|наиболее популярн\w*"),
+    (r"никогда|never", r"никогда|ни разу|never|not once"),
+    (r"исключительно|exclusively", r"исключительно|только|exclusively|solely|only"),
+)
+
+
 def unsupported_relation(claim: str, fragments: list[str]) -> tuple[str, str] | None:
     """Return a reason only for a recognized mismatch, never a positive verdict."""
+    if issue := passage_issue(claim, fragments):
+        return issue
+    roles = participant_roles("\n".join(fragments))
+    for actor, stated in participant_roles(claim).items():
+        if actor in roles and stated.isdisjoint(roles[actor]):
+            return "PARTICIPANT_ROLE_MISMATCH", "Свидетельство указывает другую роль участника."
     claim = unicodedata.normalize("NFKC", claim).casefold()
     evidence = [unicodedata.normalize("NFKC", fragment).casefold() for fragment in fragments]
+    units = currencies("\n".join(evidence))
+    for amount, stated in currencies(claim).items():
+        if amount not in units and units:
+            return "MISSING_AMOUNT", "Указанная денежная сумма отсутствует в свидетельстве."
+        if amount in units and stated.isdisjoint(units[amount]):
+            return "CURRENCY_MISMATCH", "Сумма в свидетельстве выражена в другой валюте."
     evidence_ranges = {match.groups() for part in evidence for match in YEAR_RANGE.finditer(part)}
     open_years = {
         match[1]
@@ -242,4 +311,57 @@ def unsupported_relation(claim: str, fragments: list[str]) -> tuple[str, str] | 
         return "UNSUPPORTED_RATE_PERIOD", "Свидетельство относит указанное значение показателя к другому периоду."
     if CAUSAL_RELATION.search(claim) and _only_percentage_measurements(evidence):
         return "MISSING_CAUSAL_EVIDENCE", "Приведённые измерения не подтверждают заявленную причинную связь."
+    passages = [line for part in evidence for line in SENTENCES.split(part)]
+    required = [pattern for marker, pattern in STRONG_QUALIFIERS if re.search(rf"\b(?:{marker})\b", claim)]
+    if required and not any(all(re.search(rf"\b(?:{pattern})\b", line) for pattern in required) for line in passages):
+        return "UNSUPPORTED_QUANTIFIER", "Нет прямого подтверждения заявленного ограничения или сравнения."
+    if CAUSAL_RELATION.search(claim):
+        causes = [line for line in passages if CAUSAL_RELATION.search(line) or re.search(
+            r"\b(?:prompted|triggered|resulting in|causing|forced|encouraged|повлек\w*|прин[её]с\w* известность)\b", line
+        )]
+        for relation in (r"\b(?:фильм|кино|movie|film)", r"\b(?:известн|популярн|слав|хит|fame|popular|famous)"):
+            if re.search(relation, claim):
+                causes = [line for line in causes if re.search(relation, line)]
+        if not causes:
+            return "MISSING_CAUSAL_EVIDENCE", "В свидетельствах отсутствует указанная причинная связь."
+    subperiod_ends = {period[2] for period in YEAR_RANGE.finditer(claim)
+                      if period[1] in open_years and SUBPERIOD.search(claim[:period.start()])}
+    for stated_year in re.findall(r"\b(?:18|19|20)\d{2}\b(?=\s*(?:год\w*|г\.|year))", claim):
+        if stated_year in subperiod_ends:
+            continue
+        if not any(re.search(rf"\b{stated_year}\b", part) for part in evidence):
+            return "MISSING_EVENT_YEAR", "Год события отсутствует в приведённом свидетельстве."
+    for value in re.finditer(PERCENT, claim):
+        number = Decimal(value["value"].replace(",", "."))
+        approximate = re.search(r"\b(?:около|примерно|about|approximately)\s+$", claim[:value.start()])
+        supplied = [Decimal(item["value"].replace(",", "."))
+                    for part in evidence for item in re.finditer(PERCENT, part)]
+        if number not in supplied and not (approximate and any(round(rate, -number.as_tuple().exponent) == number
+                                                                for rate in supplied)):
+            return "UNSUPPORTED_EXACT_RATE", "Нет подтверждения указанного процентного значения."
     return None
+
+
+ALBUM_PLACEMENT = re.compile(
+    r"""^\s*(?:(?:песня|композиция|трек|the song|the track)\s+)?"""
+    r"""[«“"](?P<song>[^»”"]+)[»”"]\s+"""
+    r"""(?:вошл[ао]|вышл[ао]|(?:был[аио]?\s+)?включ[её]н[ао]?|was included|appeared)\s+"""
+    r"""(?:в\s+(?P<early>\d{4})\s+году\s+)?"""
+    r"""(?:в|на|in|on)\s+(?:(?:студийный|студийном|the|studio)\s+)*(?:альбоме?|album)\s+"""
+    r"""[«“"](?P<album>[^»”"]+)[»”"]"""
+    r"""(?:,?\s+(?:(?:выпущенн\w*|опубликованн\w*)\s+в\s+|released in\s+|в\s+)?(?P<year>\d{4})(?:\s+год\w*)?)?[.!]?\s*$""",
+    re.IGNORECASE,
+)
+
+
+def finding_key(text: str, recording_id: str | None, music_category: str | None) -> tuple:
+    """Unify only equivalent album placement, without dropping added facts or qualifiers."""
+    def normalized(value: str) -> str:
+        folded = unicodedata.normalize("NFC", value.casefold()).replace("ё", "е")
+        return " ".join(re.findall(r"\w+|(?<=\d)[.,/–-](?=\d)|%", folded))
+
+    if recording_id and music_category in {"release", "album_context"} and (match := ALBUM_PLACEMENT.fullmatch(text)):
+        if not (match["early"] and match["year"]):
+            return (recording_id, "album_placement", normalized(match["song"]), normalized(match["album"]),
+                    match["year"] or match["early"])
+    return (recording_id, "text", normalized(text))

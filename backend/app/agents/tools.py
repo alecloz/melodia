@@ -52,6 +52,12 @@ class ToolRegistry:
         self.context_builder = context_builder
         self.request = request
         self.role = TypeAdapter(Role).validate_python(role)
+        self._snapshot: ContextSnapshot | None = None
+
+    def snapshot(self) -> ContextSnapshot:
+        if self._snapshot is None:
+            self._snapshot = self.context_builder.build(self.request, self.role)
+        return self._snapshot
 
     @property
     def allowed_tool(self) -> str:
@@ -122,7 +128,4 @@ class ToolRegistry:
         if requested_era != expected:
             raise ToolCallError("SCOPE_VIOLATION")
 
-        return self.context_builder.build(
-            self.request,
-            self.role,
-        )
+        return self.snapshot()

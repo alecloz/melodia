@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { FlaskConical, Layers, MapPin, Sparkles } from 'lucide-react'
 import { health } from './api'
 import { Classics } from './Classics'
@@ -20,7 +20,9 @@ function Logo() {
 export function App() {
   const [view, setView] = useState<View>('map')
   const [offline, setOffline] = useState(false)
-  const state = useEra(view !== 'classics')
+  const [researchSession, setResearchSession] = useState(0)
+  const resetResearch = useCallback(() => setResearchSession(session => session + 1), [])
+  const state = useEra(view !== 'classics', researchSession)
   useEffect(() => {
     let controller: AbortController
     const check = () => {
@@ -60,16 +62,17 @@ export function App() {
           <Sparkles /> Melodia AI <small>Скоро</small>
         </button>
         <span className="nav-divider" aria-hidden="true" />
-        <Account />
+        <Account onSessionChange={resetResearch} />
       </div>
     </header>
     <main className={`workspace ${view === 'lab' ? 'lab-workspace' : ''}`}>
-      {view === 'classics' ? <Classics onBack={() => setView('map')} /> : <>
+      {view === 'classics' ? <Classics onBack={() => setView('map')} session={researchSession} /> : <>
         {view === 'map' ? <Map era={state.era} onChoose={state.choose} onRandom={state.chooseRandom}
           randomBusy={state.randomBusy} randomError={state.randomError} onClassics={() => setView('classics')} />
-          : <ExpandedLab investigation={state.investigation} retry={state.retryResearch} cancel={state.cancelResearch} />}
-        <Lab subject={state.era} investigation={state.investigation} current={state.selected} retry={state.retryResearch} cancel={state.cancelResearch} mediaOnly={view === 'lab'}
-          media={<EraMedia era={state.era} recordings={state.recordings} selected={state.selected} onSelect={state.setRecordingId}
+          : <ExpandedLab investigation={state.investigation} cancel={state.cancelResearch} research={state.requestResearch} />}
+        <Lab subject={state.era} investigation={state.investigation} current={state.selected} cancel={state.cancelResearch} mediaOnly={view === 'lab'}
+          research={state.requestResearch}
+          media={<EraMedia key={`${state.era.country_key}-${state.era.year}`} era={state.era} recordings={state.recordings} selected={state.selected} onSelect={state.setRecordingId}
             catalogError={state.catalogError} retryCatalog={state.retryCatalog} />} />
       </>}
     </main>

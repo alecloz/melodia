@@ -116,16 +116,16 @@ def test_targeted_factchecker_evaluation(tmp_path, draft, fragment, supported):
         evidence_id="E1", source_id="source", **era.model_dump(), role="historian", fragment=fragment,
     ))
     claim = Claim(claim_id="claim", role="historian", text=draft, evidence_ids=["E1"])
-    # Replay the failure mode: the model accepts the paraphrase and cites an existing, allowed ID.
-    model = FakeLLM([LLMReply(tool_call=ToolCall("submit_verdict", {
-        "claim_id": claim.claim_id, "status": "supported", "evidence_ids": ["E1"], "reason": "Supported",
+    # Replay the failure mode: the model accepts the paraphrase of the supplied text.
+    model = FakeLLM([LLMReply(tool_call=ToolCall("submit_verdicts", {
+        "verdicts": [{"id": 1, "verdict": "SUPPORTED"}],
     }))])
     result = FactChecker(repository, model).check(era, claim)
     assert (result.verdict.status == "supported") is supported
     assert result.status == "ok"
 
 
-def test_only_verdict_citations_can_support_the_stronger_claim(tmp_path):
+def test_only_bound_materials_can_support_the_stronger_claim(tmp_path):
     era = EraRequest(country_key="US", year=1982)
     repository = CatalogRepository(str(tmp_path / "eval.db"))
     repository.add_source(CatalogSource(source_id="source", title="Evaluation fixture", url="https://example.test/"))
@@ -137,11 +137,11 @@ def test_only_verdict_citations_can_support_the_stronger_claim(tmp_path):
             evidence_id=key, source_id="source", **era.model_dump(), role="political_scientist", fragment=fragment,
         ))
     claim = Claim(
-        claim_id="claim", role="political_scientist", evidence_ids=["E1", "E2"],
+        claim_id="claim", role="political_scientist", evidence_ids=["E1"],
         text="Республиканская партия сохранила большинство в обеих палатах Конгресса.",
     )
-    model = FakeLLM([LLMReply(tool_call=ToolCall("submit_verdict", {
-        "claim_id": claim.claim_id, "status": "supported", "evidence_ids": ["E1"], "reason": "Supported",
+    model = FakeLLM([LLMReply(tool_call=ToolCall("submit_verdicts", {
+        "verdicts": [{"id": 1, "verdict": "SUPPORTED"}],
     }))])
     result = FactChecker(repository, model).check(era, claim)
     assert result.verdict.status == "insufficient"
@@ -216,8 +216,8 @@ def test_rate_period_and_causal_evidence(tmp_path, draft, fragment, reason):
         evidence_id="E1", source_id="source", **era.model_dump(), role="economist", fragment=fragment,
     ))
     claim = Claim(claim_id="claim", role="economist", text=draft, evidence_ids=["E1"])
-    model = FakeLLM([LLMReply(tool_call=ToolCall("submit_verdict", {
-        "claim_id": claim.claim_id, "status": "supported", "evidence_ids": ["E1"], "reason": "Supported",
+    model = FakeLLM([LLMReply(tool_call=ToolCall("submit_verdicts", {
+        "verdicts": [{"id": 1, "verdict": "SUPPORTED"}],
     }))])
     result = FactChecker(repository, model).check(era, claim)
     assert result.status == "ok"

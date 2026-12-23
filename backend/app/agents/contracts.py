@@ -4,6 +4,7 @@ from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
+    StrictInt,
     StringConstraints,
     model_validator,
 )
@@ -89,13 +90,14 @@ class Claim(AgentContract):
     claim_id: NonEmptyString
     role: Role
     text: NonEmptyString
-    evidence_ids: list[NonEmptyString] = Field(min_length=1)
+    evidence_ids: list[NonEmptyString] = Field(default_factory=list)
     recording_id: NonEmptyString | None = None
     music_entity: MusicEntity | None = None
     music_category: MusicCategory | None = None
 
 
 class RoleResult(AgentContract):
+    narrative: str = ""
     """Результат выполнения предметного агента."""
 
     role: Role
@@ -118,7 +120,7 @@ class RoleResult(AgentContract):
     @model_validator(mode="after")
     def validate_result(self):
         if self.status != "ok":
-            if self.claims or self.recording_ids:
+            if self.claims or self.recording_ids or self.narrative:
                 raise ValueError(
                     "Unsuccessful result cannot contain findings"
                 )
@@ -129,7 +131,7 @@ class RoleResult(AgentContract):
                 )
 
         if self.status == "ok":
-            if not self.claims and not self.recording_ids:
+            if not self.claims and not self.recording_ids and not self.narrative.strip():
                 raise ValueError(
                     "Successful result requires findings"
                 )
@@ -149,12 +151,15 @@ class Verdict(AgentContract):
         "supported",
         "contradicted",
         "insufficient",
+        "unverified",
     ]
 
     evidence_ids: list[NonEmptyString] = Field(
         default_factory=list
     )
 
+    support_lines: list[StrictInt] = Field(default_factory=list)
+    support_ids: list[str] = Field(default_factory=list)
     reason: NonEmptyString
 
     @model_validator(mode="after")

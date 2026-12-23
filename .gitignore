@@ -82,3 +82,6 @@ artifacts/
 coverage/
 htmlcov/
 junit*.xml
+
+# Local music library
+/data/music/

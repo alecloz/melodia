@@ -6,10 +6,10 @@ import { MediaState, ProviderFrame } from './Media'
 import { Lab } from './Lab'
 import { useInvestigation } from './useInvestigation'
 
-export function Classics({ onBack }: { onBack: () => void }) {
+export function Classics({ onBack, session }: { onBack: () => void; session: number }) {
   const [selected, setSelected] = useState(classics[0])
   const query = useMemo(() => ({ work_id: selected.id }), [selected.id])
-  const { investigation, retryResearch, cancelResearch } = useInvestigation(query)
+  const { investigation, cancelResearch, requestResearch } = useInvestigation(query, { session })
   const composers = [...new Set(classics.map(work => work.composer))]
   return <>
     <section className="panel classics-panel">
@@ -23,10 +23,12 @@ export function Classics({ onBack }: { onBack: () => void }) {
           </button></li>)}</ul>
       </section>)}
     </section>
-    <Lab subject={selected} investigation={investigation} retry={retryResearch} cancel={cancelResearch}
+    <Lab subject={selected} investigation={investigation} cancel={cancelResearch} research={requestResearch}
       media={<ClassicalMedia key={selected.id} work={selected} />} />
   </>
 }
+
+const classicalYouTubeEnabled = false
 
 function ClassicalMedia({ work }: { work: ClassicalWork }) {
   const [failed, setFailed] = useState(false)
@@ -53,9 +55,10 @@ function ClassicalMedia({ work }: { work: ClassicalWork }) {
       <button type="button" className="media-retry" onClick={() => setFailed(false)}>Повторить</button>
     </MediaState> : recording.audio
       ? <audio key={recording.audio} controls preload="none" src={recording.audio} onError={onFailure} aria-label={work.title} />
-      : <ProviderFrame candidate={{ provider: 'youtube', media_type: 'video',
+      : classicalYouTubeEnabled ? <ProviderFrame candidate={{ provider: 'youtube', media_type: 'video',
         embed_url: `https://www.youtube.com/embed/${recording.youtube}`, source_url: recording.source.url }}
-        title={work.title} onFailure={onFailure} />}
+        title={work.title} onFailure={onFailure} />
+      : <MediaState text="Этот источник временно отключён" />}
     <p>{recording.credit} · <a href={recording.source.url} target="_blank" rel="noreferrer">{recording.source.title}</a>
       {recording.license && <> · <a href={recording.license.url} target="_blank" rel="noreferrer">{recording.license.title}</a></>}
     </p>

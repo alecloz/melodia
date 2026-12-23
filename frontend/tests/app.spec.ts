@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
-import type { Era, Recording } from '../src/api'
+import type { Claim, Era, Recording, ResearchPart, Role } from '../src/api'
 
 const kino: Recording = { recording_id: 'kino', title: 'Группа крови', artist: 'Кино', release_year: 1988, evidence_ids: [] }
 const second: Recording = { ...kino, recording_id: 'other', title: 'Вторая композиция' }
@@ -29,8 +29,27 @@ async function mockAccount(page: Page, picture: string | null = null) {
   })
 }
 
-async function fixtures(page: Page, options: { long?: boolean; status?: string; playbackUnavailable?: boolean } = {}) {
-  const runs: (Era & { recording_id?: string })[] = []
+type EraSelection = Era & { recording_id?: string; part?: ResearchPart; force_refresh?: boolean }
+
+async function fixtures(page: Page, options: { long?: boolean; status?: string; playbackUnavailable?: boolean; reuse?: boolean } = {}) {
+  const runs: EraSelection[] = []
+  const epochRoles: Role[] = ['historian', 'cultural_expert', 'economist', 'political_scientist']
+  const epochs = new Set<string>()
+  const recordings = new Map<string, Claim[]>()
+  const scope = (era: Era) => `${era.country_key}-${era.year}`
+  const key = (era: EraSelection) => `${scope(era)}-${era.recording_id}`
+  const epochClaims = (): Claim[] => epochRoles.map(role => ({
+    role, claim_id: role, text: role === 'historian' ? 'Проверенное событие эпохи.' : `Факт эпохи · ${role}`,
+    sources: [{ evidence_id: 'E1', source }],
+  }))
+  const cacheInfo = (epoch: boolean, music: boolean, selected?: string, snapshot_only = false) => ({
+    epoch: epoch ? 'hit' : 'miss',
+    music: selected ? (music ? 'hit' : 'miss') : 'not_requested',
+    avoided_agents: (epoch ? 4 : 0) + (music ? 1 : 0),
+    planned_roles: [],
+    ready_roles: [...(epoch ? epochRoles : []), ...(music ? ['musicologist'] : [])],
+    snapshot_only,
+  })
   await page.route('https://bandcamp.com/**', route => route.fulfill({ contentType: 'text/html', body: 'Test audio embed' }))
   await page.route('https://rutube.ru/**', route => route.fulfill({
     contentType: 'text/html',
@@ -48,6 +67,21 @@ async function fixtures(page: Page, options: { long?: boolean; status?: string; 
       case '/api/catalog':
         return route.fulfill({ json: { recordings: url.searchParams.get('year') === '1988' ? [kino, second]
           : url.searchParams.get('year') === '1975' ? [queen] : [] } })
+      case '/api/research/context': {
+        const era = route.request().postDataJSON() as EraSelection
+        const epoch = epochs.has(scope(era))
+        const music = recordings.get(key(era))
+        const run_id = `cache-${key(era)}`
+        return route.fulfill({ json: {
+          ...era, run_id, elapsed_ms: 0, status: epoch ? 'ok' : 'empty',
+          context_cache: cacheInfo(epoch, !!music, era.recording_id, true),
+          published_claims: [...(epoch ? epochClaims() : []), ...(music ?? [])].map(claim => ({ ...claim, origin: 'cache' })),
+          agent_trace: options.reuse ? [{
+            run_id, cache_scope: 'epoch', event: epoch ? 'cache_hit' : 'cache_miss', status: epoch ? 'hit' : 'miss',
+          }] : [],
+          agents: [], context_inspector: [], factchecks: [], model_calls: 0, tool_calls: 0, blocked_claims: 0,
+        } })
+      }
       case '/api/playback': {
         const request = route.request().postDataJSON()
         if (options.playbackUnavailable && request.recording_id === kino.recording_id) {
@@ -59,12 +93,28 @@ async function fixtures(page: Page, options: { long?: boolean; status?: string; 
           source_url: 'https://bandcamp.com/fixture' }] } })
       }
       case '/api/research/stream': {
-        const era = route.request().postDataJSON() as Era & { recording_id?: string }
+        const era = route.request().postDataJSON() as EraSelection
         runs.push(era)
         const run_id = `run-${era.country_key}-${era.year}`
-        const event = { run_id, role: 'historian', elapsed_ms: 10, run_elapsed_ms: 10, call_count: 0 }
+        const event = { run_id, role: era.part === 'music' ? 'musicologist' : 'historian',
+          elapsed_ms: 10, run_elapsed_ms: 10, call_count: 0 }
         const hasClaims = era.year === 1988
         const selected = era.recording_id
+        const previousEpoch = epochs.has(scope(era))
+        const musicClaims: Claim[] = hasClaims ? [...(selected !== kino.recording_id ? [] : [{
+          role: 'musicologist' as const, claim_id: 'claim-1',
+          text: 'Проверенная справка о первой записи. '.repeat(options.long ? 140 : 1).trim(),
+          recording_id: kino.recording_id, music_entity: 'recording' as const, music_category: 'recording_process' as const,
+          sources: [{ evidence_id: 'E1', source }],
+        }]), {
+          role: 'musicologist', claim_id: 'premiere-1', text: 'Премьера песни прошла на фестивале.',
+          recording_id: selected ?? kino.recording_id, music_entity: 'composition', music_category: 'premiere',
+          sources: [{ evidence_id: 'E1', source }],
+        }] : []
+        if (options.reuse && hasClaims) {
+          if (era.part !== 'music') epochs.add(scope(era))
+          if (selected) recordings.set(key(era), musicClaims)
+        }
         return route.fulfill({ contentType: 'text/event-stream', body:
           sse('research_started', { ...era, run_id }) +
           sse('agent_started', { ...event, event: 'agent_started', status: 'running' }) +
@@ -76,15 +126,12 @@ async function fixtures(page: Page, options: { long?: boolean; status?: string; 
               search_queries: ['"СССР" "1988" история'], found_documents: 4, source_count: 1,
               formed_claims: 2, published_claims: 1, blocked_claims: 1,
             }] : [],
-            published_claims: hasClaims ? [...(selected !== kino.recording_id ? [] : [{
-              role: 'musicologist', claim_id: 'claim-1', text: 'Проверенная справка о первой записи. '.repeat(options.long ? 140 : 1).trim(),
-              recording_id: kino.recording_id, music_entity: 'recording', music_category: 'recording_process',
-              sources: [{ evidence_id: 'E1', source }],
-            }]), {
-              role: 'musicologist', claim_id: 'premiere-1', text: 'Премьера песни прошла на фестивале.',
-              recording_id: selected ?? kino.recording_id, music_entity: 'composition', music_category: 'premiere',
-              sources: [{ evidence_id: 'E1', source }],
-            }] : [], agent_trace: [{ ...event, event: 'agent_finished', status: 'ok' }], context_inspector: hasClaims ? [{
+            published_claims: [...musicClaims, ...(options.reuse && epochs.has(scope(era))
+              ? epochClaims().map(claim => ({ ...claim, origin: previousEpoch ? 'cache' : 'research' })) : [])],
+            ...(options.reuse ? { context_cache: {
+              ...cacheInfo(previousEpoch, false, selected), ready_roles: [...epochRoles, 'musicologist'],
+            } } : {}),
+            agent_trace: [{ ...event, event: 'agent_finished', status: 'ok' }], context_inspector: hasClaims ? [{
               ...era, role: 'historian', size_bytes: 100, selected_recording_ids: [], selected_evidence_ids: ['E1'],
               excluded: [], materials: [{ evidence_id: 'E1', fragment: 'Фрагмент источника теста', source }],
             }] : [], model_calls: 0, tool_calls: 0, blocked_claims: hasClaims ? 1 : 0, verified_claims: hasClaims ? 2 : 0,
@@ -204,7 +251,7 @@ test('one click sequence starts one OAuth attempt and a failed callback allows a
   expect(starts).toBe(2)
 })
 
-test('OAuth navigation and reload abort active streams while in-place logout keeps the current run', async ({ page }) => {
+test('OAuth navigation, reload and logout abort research from the previous session', async ({ page }) => {
   await fixtures(page)
   await mockAccount(page)
   await page.addInitScript(() => {
@@ -235,19 +282,23 @@ test('OAuth navigation and reload abort active streams while in-place logout kee
     key => Number(sessionStorage.getItem(`test-research-${key}`)), kind,
   )
   await page.goto('/')
+  await page.getByRole('button', { name: 'Исследовать', exact: true }).click()
   await expect.poll(() => count('starts')).toBe(1)
   await page.getByRole('button', { name: 'Войти', exact: true }).click()
   const profile = page.getByLabel('Профиль: Профиль теста')
   await expect(profile).toBeVisible()
+  expect(await count('starts')).toBe(1)
+  await page.getByRole('button', { name: 'Исследовать', exact: true }).click()
   await expect.poll(() => count('starts')).toBe(2)
   expect(await count('aborts')).toBe(1)
   await profile.click()
   await page.getByRole('button', { name: 'Выйти' }).click()
   await expect(page.getByRole('button', { name: 'Войти', exact: true })).toBeVisible()
   expect(await count('starts')).toBe(2)
-  expect(await count('aborts')).toBe(1)
+  await expect.poll(() => count('aborts')).toBe(2)
   await page.reload()
-  await expect.poll(() => count('starts')).toBe(3)
+  await expect(page.getByRole('button', { name: 'Исследовать', exact: true })).toBeVisible()
+  expect(await count('starts')).toBe(2)
   expect(await count('aborts')).toBe(2)
   expect(await page.evaluate(() => sessionStorage.getItem('test-research-key-changed'))).toBeNull()
   await expect(page.getByText('Группа крови', { exact: true })).toBeVisible()
@@ -267,6 +318,7 @@ test('a guest research run retries a busy slot with a bound and can be restarted
     })
   })
   await page.goto('/')
+  await page.getByRole('button', { name: 'Исследовать', exact: true }).click()
   await expect(page.getByText('Ожидание слота')).toBeVisible()
   expect(attempts).toBe(1)
   for (const [index, delay] of [2000, 4000, 8000].entries()) {
@@ -275,7 +327,7 @@ test('a guest research run retries a busy slot with a bound and can be restarted
     await (await response).finished()
     await expect.poll(() => attempts).toBe(index + 2)
   }
-  const retry = page.getByRole('button', { name: 'Повторить исследование' })
+  const retry = page.getByRole('button', { name: 'Исследовать' })
   await expect(retry).toBeVisible()
   await page.clock.runFor(30_000)
   expect(attempts).toBe(4)
@@ -285,6 +337,7 @@ test('a guest research run retries a busy slot with a bound and can be restarted
   expect(runs).toHaveLength(1)
 
   await page.reload()
+  await page.getByRole('button', { name: 'Исследовать', exact: true }).click()
   await expect(page.getByText('Ожидание слота')).toBeVisible()
   expect(attempts).toBe(6)
   await page.clock.runFor(2100)
@@ -318,11 +371,11 @@ test('preserves a single player across navigation and switches candidates via th
   await expect(iframe).toHaveCount(1)
   await iframe.evaluate(node => node.setAttribute('data-persistent', 'true'))
   await page.getByRole('button', { name: 'AI Lab', exact: true }).click()
-  await expect(page.getByText('run-RU-1988')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Исследовать', exact: true })).toBeVisible()
   await expect(iframe).toHaveAttribute('data-persistent', 'true')
   await page.getByRole('button', { name: 'Карта', exact: true }).click()
   await expect(iframe).toHaveAttribute('data-persistent', 'true')
-  expect(runs).toHaveLength(1)
+  expect(runs).toHaveLength(0)
   await page.getByRole('button', { name: 'Следующий источник' }).click()
   await expect(iframe).toHaveCount(1)
   await expect(iframe).toHaveAttribute('src', /rutube/)
@@ -363,7 +416,7 @@ test('requires advancing playback and handles YouTube 150 with a provider fallba
       embed_url: 'https://rutube.ru/play/embed/fixture', source_url: 'https://rutube.ru/video/fixture',
     }] : [{
       provider: 'youtube', media_type: 'video', verification: 'source_found',
-      embed_url: 'https://www.youtube.com/embed/fixture', source_url: 'https://www.youtube.com/watch?v=fixture',
+      embed_url: 'https://www.youtube.com/embed/testVideo01', source_url: 'https://www.youtube.com/watch?v=testVideo01',
     }] } })
   })
   await page.goto('/')
@@ -377,7 +430,7 @@ test('requires advancing playback and handles YouTube 150 with a provider fallba
   await page.evaluate(() => { window.dispatchEvent(new Event('test-youtube-error')) })
   await expect(page.locator('iframe')).toHaveAttribute('src', /rutube/)
   await expect(status).toContainText('Встраивание проверено. Запуск ещё не подтверждён.')
-  await expect(status).toContainText('YouTube запретил встраивание этой записи (101/150).')
+  await expect(status).toContainText('Владелец запретил встраивание видео (150).')
   const rutube = page.frameLocator('iframe').locator('body')
   await rutube.evaluate(() => {
     const origin = new URL(document.referrer).origin
@@ -398,8 +451,8 @@ test('requires advancing playback and handles YouTube 150 with a provider fallba
     parent.postMessage({ type: 'player:error' }, new URL(document.referrer).origin)
   })
   await expect(page.getByText('Нет доступной записи для воспроизведения')).toBeVisible()
-  await expect(status).toContainText('RUTUBE сообщил об ошибке плеера.')
-  expect(exclusions).toEqual([[], ['youtube'], ['youtube', 'rutube']])
+  await expect(page.getByLabel('Композиция', { exact: true })).toHaveValue(kino.recording_id)
+  await expect.poll(() => exclusions).toEqual([[], ['youtube'], ['youtube', 'rutube']])
 })
 
 test('tries all saved URLs without requesting another provider search', async ({ page }) => {
@@ -420,31 +473,29 @@ test('tries all saved URLs without requesting another provider search', async ({
   const next = page.getByRole('button', { name: 'Следующий источник' })
   await next.click()
   await expect(frame).toHaveAttribute('src', /track=222/)
+  expect(requests).toBe(1)
   await next.click()
   await expect(page.getByText('Нет доступной записи для воспроизведения')).toBeVisible()
+  await expect(page.getByLabel('Композиция', { exact: true })).toHaveValue(kino.recording_id)
   expect(requests).toBe(1)
 })
 
-test('tracks results, context and live events without leaking another recording’s history', async ({ page }) => {
-  const runs = await fixtures(page)
+test('keeps epoch findings, runs music on demand and restores its verified results on reselection', async ({ page }) => {
+  const runs = await fixtures(page, { reuse: true })
   await page.goto('/')
+  await page.getByRole('button', { name: 'Исследовать', exact: true }).click()
   await page.getByText('История', { exact: true }).click()
   await page.getByText('Музыка', { exact: true }).click()
   const results = page.getByRole('tabpanel', { name: 'Результаты' })
   const creation = results.locator('.song-history')
   await expect(creation.getByText('Проверенная справка о первой записи.')).toBeVisible()
+  await expect(results.locator('details').filter({ has: page.getByText('История', { exact: true }) }).locator('.song-history')).toHaveCount(0)
   await expect(results.getByText('Проверенная справка о первой записи.')).toHaveCount(1)
   await expect(results.getByText('Премьера песни прошла на фестивале.')).toBeVisible()
   await expect(creation.getByText('Премьера песни прошла на фестивале.')).toHaveCount(0)
   expect(runs).toHaveLength(1)
   expect(runs[0].recording_id).toBe(kino.recording_id)
   await expect(page.getByText('1 из 2', { exact: true })).toBeVisible()
-  await page.getByLabel('Композиция', { exact: true }).selectOption(second.recording_id)
-  await expect(page.getByText('2 из 2', { exact: true })).toBeVisible()
-  await expect(page.getByText('Нет подтверждённых сведений о создании этой композиции.')).toBeVisible()
-  await expect(results.getByText('Премьера песни прошла на фестивале.')).toBeVisible()
-  expect(runs[1]).toMatchObject({ recording_id: second.recording_id })
-  await expect(results.getByText('Проверенная справка о первой записи.')).toHaveCount(0)
   await page.getByRole('tab', { name: 'Контекст' }).click()
   await page.getByText('Историк', { exact: true }).first().click()
   await expect(page.getByText('Фрагмент источника теста')).toBeHidden()
@@ -455,83 +506,91 @@ test('tracks results, context and live events without leaking another recording�
   await expect(page.getByText('Фрагмент источника теста')).toBeVisible()
   await page.getByText('Результаты фактчекинга', { exact: true }).filter({ visible: true }).click()
   await expect(page.getByText('Тезис 2 · Недостаточно данных')).toBeVisible()
+  await page.getByRole('tab', { name: 'Результаты' }).click()
+  await page.getByLabel('Композиция', { exact: true }).selectOption(second.recording_id)
+  await expect(page.getByText('2 из 2', { exact: true })).toBeVisible()
+  await expect(results.getByText('Проверенное событие эпохи.')).toBeVisible()
+  await expect(results.getByText('Проверенные результаты из кэша').filter({ visible: true })).toBeVisible()
+  await expect(page.getByText('Нет подтверждённых сведений о создании этой композиции.')).toBeVisible()
+  await expect(results.getByText('Премьера песни прошла на фестивале.')).toHaveCount(0)
+  expect(runs).toHaveLength(1)
+  await page.getByRole('button', { name: 'Исследовать' }).click()
+  await expect(results.getByText('Премьера песни прошла на фестивале.')).toBeVisible()
+  expect(runs[1]).toMatchObject({ recording_id: second.recording_id })
+  await expect(results.getByText('Проверенная справка о первой записи.')).toHaveCount(0)
+  await page.getByLabel('Композиция', { exact: true }).selectOption(kino.recording_id)
+  await expect(creation.getByText('Проверенная справка о первой записи.')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Исследовать' })).toBeVisible()
   await page.getByRole('tab', { name: 'Журнал событий' }).click()
-  await page.getByLabel('Агент', { exact: true }).selectOption('historian')
-  await expect(page.getByText('Завершение агента · Завершено')).toBeVisible()
-  await expect(page.getByText('Начало исследования', { exact: false })).toHaveCount(0)
+  await expect(page.getByText('Cache hit · Попадание')).toBeVisible()
+  await expect(page.getByText('Запуск агента', { exact: false })).toHaveCount(0)
+  expect(runs).toHaveLength(2)
 })
 
-test('switches tracks explicitly after playback is exhausted and aborts the previous research', async ({ page }) => {
+test('keeps the selected recording when all sources are exhausted and allows manual selection', async ({ page }) => {
   const runs = await fixtures(page, { playbackUnavailable: true })
-  await page.addInitScript(recordingId => {
-    const fetchResource = window.fetch
-    window.fetch = (input, init) => {
-      if (input !== '/api/research/stream' || JSON.parse(String(init?.body)).recording_id !== recordingId) {
-        return fetchResource(input, init)
-      }
-      sessionStorage.setItem('test-first-recording-started', 'true')
-      return new Promise((_resolve, reject) => {
-        init?.signal?.addEventListener('abort', () => {
-          sessionStorage.setItem('test-first-recording-aborted', 'true')
-          reject(init.signal?.reason)
-        }, { once: true })
-      })
-    }
-  }, kino.recording_id)
   await page.goto('/')
-  await expect(page.getByText('Нет доступной записи для воспроизведения')).toBeVisible()
-  await expect.poll(() => page.evaluate(() => sessionStorage.getItem('test-first-recording-started'))).toBe('true')
-  await page.getByRole('button', { name: 'Следующая композиция' }).click()
+  const select = page.getByLabel('Композиция', { exact: true })
+  await expect(select).toHaveValue(kino.recording_id)
+  await expect(select.locator('option').first()).toContainText('Источник недоступен')
+  await select.selectOption(second.recording_id)
   await expect(page.getByText('2 из 2', { exact: true })).toBeVisible()
-  await expect(page.getByRole('heading', { name: 'СССР • 1988' })).toBeVisible()
   await expect(page.locator('iframe')).toHaveAttribute('src', /bandcamp/)
-  await expect.poll(() => page.evaluate(() => sessionStorage.getItem('test-first-recording-aborted'))).toBe('true')
-  expect(runs).toEqual([{ country_key: 'RU', year: 1988, recording_id: second.recording_id }])
+  expect(runs).toHaveLength(0)
+  const start = page.getByRole('button', { name: 'Исследовать', exact: true })
+  await expect(start).toHaveCount(1)
+  await start.click()
+  await expect.poll(() => runs).toEqual([{ country_key: 'RU', year: 1988, recording_id: second.recording_id }])
 })
 
 test('commits the keyboard and pointer selections, opens a non-empty random era and keeps classics separate', async ({ page }) => {
   const runs = await fixtures(page)
   await page.goto('/')
-  await expect(page.getByText('Исследование завершено')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Исследовать', exact: true })).toBeVisible()
   const slider = page.getByRole('slider', { name: 'Год эпохи' })
   await slider.focus()
   await page.keyboard.down('ArrowRight')
   await page.keyboard.down('ArrowRight')
   await page.keyboard.down('ArrowRight')
   await expect(page.getByRole('heading', { name: 'СССР → Россия • 1991' })).toBeVisible()
-  expect(runs).toHaveLength(1)
+  expect(runs).toHaveLength(0)
   await page.keyboard.up('ArrowRight')
   await expect(page.getByText('В каталоге нет композиций этой эпохи')).toBeVisible()
-  await expect.poll(() => runs.length).toBe(2)
+  expect(runs).toHaveLength(0)
   const bounds = (await slider.boundingBox())!
   await page.mouse.move(bounds.x + bounds.width * .65, bounds.y + bounds.height / 2)
   await page.mouse.down()
   await page.mouse.move(bounds.x + bounds.width * .8, bounds.y + bounds.height / 2, { steps: 6 })
-  expect(runs).toHaveLength(2)
+  expect(runs).toHaveLength(0)
   await page.mouse.up()
-  await expect.poll(() => runs.length).toBe(3)
+  expect(runs).toHaveLength(0)
   await page.getByRole('button', { name: 'Случайная эпоха' }).click()
-  await expect.poll(() => runs.length).toBe(4)
-  expect([1975, 1988]).toContain(runs[3].year)
+  expect(runs).toHaveLength(0)
+  await expect(page.getByRole('heading', { name: /• (1975|1988)$/ })).toBeVisible()
+  await page.getByRole('button', { name: 'Англия', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Исследовать', exact: true })).toBeVisible()
+  expect(runs).toHaveLength(0)
   await page.getByRole('button', { name: 'Вечная классика' }).click()
   await expect(page.getByRole('heading', { name: 'Вечная классика' })).toBeVisible()
   await page.getByRole('button', { name: /1812 год/ }).click()
   await expect(page.getByText(/Российская империя · 1880/)).toBeVisible()
   await expect(slider).toHaveCount(0)
-  expect(runs).toHaveLength(4)
+  expect(runs).toHaveLength(0)
 })
 
 test('open cards and tabs keep the map, slider and player stationary while results scroll', async ({ page }) => {
   await page.setViewportSize({ width: 1366, height: 768 })
   await fixtures(page, { long: true })
   await page.goto('/')
+  await page.getByRole('button', { name: 'Исследовать', exact: true }).click()
   const map = page.locator('.world')
   const slider = page.getByRole('slider')
   const player = page.locator('iframe')
+  await expect(page.getByText('Исследование завершено')).toBeVisible()
   await expect(player).toHaveCount(1)
   await player.evaluate(element => element.dataset.testPersistent = 'true')
   const initial = await Promise.all([map.boundingBox(), slider.boundingBox(), player.boundingBox()])
-  await page.getByText('История', { exact: true }).click()
+  await page.getByText('Музыка', { exact: true }).click()
   const results = page.getByRole('tabpanel', { name: 'Результаты' })
   expect(await results.evaluate(element => element.scrollHeight - element.clientHeight)).toBeGreaterThan(10)
   await results.evaluate(element => { element.scrollTop = 100 })
@@ -546,6 +605,7 @@ for (const tone of ['ok', 'partial', 'failed']) {
   test(`research status ${tone} has a 4px colour-coded indicator`, async ({ page }) => {
     await fixtures(page, { status: tone })
     await page.goto('/')
+  await page.getByRole('button', { name: 'Исследовать', exact: true }).click()
     await expect(page.locator('.status-pill')).toHaveClass(new RegExp(`\\b${tone}\\b`))
     await expect(page.getByRole('progressbar')).toHaveCSS('height', '4px')
     if (tone === 'partial') {
@@ -569,11 +629,64 @@ test('cancelling a running research aborts its stream and records the cancellati
     }
   })
   await page.goto('/')
+  await page.getByRole('button', { name: 'Исследовать', exact: true }).click()
   await page.getByRole('button', { name: 'Отменить исследование' }).click()
   await expect(page.locator('.status-pill')).toHaveText('Исследование отменено')
   expect(await page.evaluate(() => sessionStorage.getItem('test-cancelled'))).toBe('true')
   await page.getByRole('tab', { name: 'Журнал событий' }).click()
   await expect(page.getByText('Отмена исследования · Исследование отменено')).toBeVisible()
+})
+
+test('streams a verified card before completion and rejects duplicate starts', async ({ page }) => {
+  await fixtures(page)
+  await page.addInitScript(() => {
+    const fetchResource = window.fetch
+    window.fetch = (input, init) => {
+      if (input !== '/api/research/stream') return fetchResource(input, init)
+      const count = Number(sessionStorage.getItem('manual-starts')) + 1
+      sessionStorage.setItem('manual-starts', String(count))
+      const run_id = 'staged'
+      const target = { run_id, ...JSON.parse(String(init?.body)) }
+      return Promise.resolve(new Response(new ReadableStream({
+        start(controller) {
+          const send = (name: string, value: object) => controller.enqueue(new TextEncoder().encode(
+            `event: ${name}\ndata: ${JSON.stringify(value)}\n\n`,
+          ))
+          send('research_started', target)
+          send('agent_started', { ...target, role: 'musicologist', event: 'agent_started' })
+          init?.signal?.addEventListener('abort', () => {
+            sessionStorage.setItem('manual-aborted', 'true')
+            controller.error(init.signal?.reason)
+          }, { once: true })
+          window.addEventListener('publish-fixture', () => {
+            send('agent_finished', { ...target, role: 'musicologist', event: 'agent_finished' })
+            send('agent_started', { ...target, role: 'historian', event: 'agent_started' })
+            send('category_processed', { ...target, role: 'musicologist', status: 'ok', event: 'category_processed',
+              run_elapsed_ms: 120, claims: [{ role: 'musicologist', claim_id: 'accepted', recording_id: target.recording_id,
+                text: 'Проверенная ранняя публикация.', sources: [] }] })
+          }, { once: true })
+        },
+      }), { headers: { 'Content-Type': 'text/event-stream' } }))
+    }
+  })
+  await page.goto('/')
+  const start = page.getByRole('button', { name: 'Исследовать', exact: true })
+  await expect(start).toBeVisible()
+  expect(await page.evaluate(() => sessionStorage.getItem('manual-starts'))).toBeNull()
+  await start.evaluate(button => { (button as HTMLButtonElement).click(); (button as HTMLButtonElement).click() })
+  await expect(page.getByText(/Пошёл искать нужную пластинку/)).toBeVisible()
+  await page.evaluate(() => window.dispatchEvent(new Event('publish-fixture')))
+  await expect(page.getByText('Проверенная ранняя публикация.')).toBeVisible()
+  await expect(page.getByText(/Историк · Сдувает пыль/)).toBeVisible()
+  await expect(page.getByText('Обработано категорий: 1 из 5', { exact: true })).toBeVisible()
+  await expect(page.getByRole('progressbar')).toHaveAttribute('value', '1')
+  await expect(page.getByText('Параллельно идёт проверка')).toHaveCount(0)
+  expect(await page.evaluate(() => sessionStorage.getItem('manual-starts'))).toBe('1')
+  await page.getByRole('button', { name: 'Англия', exact: true }).click()
+  await expect(start).toBeVisible()
+  await expect(page.getByText('Проверенная ранняя публикация.')).toHaveCount(0)
+  expect(await page.evaluate(() => sessionStorage.getItem('manual-aborted'))).toBe('true')
+  expect(await page.evaluate(() => sessionStorage.getItem('manual-starts'))).toBe('1')
 })
 
 test('classical work selection uses its own stream, results and playable parts', async ({ page }) => {
@@ -583,8 +696,11 @@ test('classical work selection uses its own stream, results and playable parts',
     if (request.url().endsWith('/api/research/classical/stream')) classicalRuns.push(request.postDataJSON().work_id)
   })
   await page.goto('/')
+  await page.getByRole('button', { name: 'Исследовать', exact: true }).click()
   await expect(page.getByText('Исследование завершено')).toBeVisible()
   await page.getByRole('button', { name: 'Вечная классика' }).click()
+  expect(classicalRuns).toHaveLength(0)
+  await page.getByRole('button', { name: 'Исследовать' }).click()
   await page.getByText('Музыка', { exact: true }).click()
   await expect(page.getByText('Справка moonlight')).toBeVisible()
   await page.getByText('История', { exact: true }).click()
@@ -594,6 +710,8 @@ test('classical work selection uses its own stream, results and playable parts',
   await page.getByLabel('Часть произведения').selectOption('2')
   await expect(page.locator('audio')).toHaveAttribute('src', /Moonlight_Sonata_Presto/)
   await page.getByRole('button', { name: /Симфония № 3/ }).click()
+  expect(classicalRuns).toHaveLength(1)
+  await page.getByRole('button', { name: 'Исследовать' }).click()
   await expect(page.getByText('Справка moonlight')).toHaveCount(0)
   await expect(page.getByText('Справка eroica')).toBeVisible()
   await expect(page.locator('.song-history').getByText('Создание eroica')).toBeVisible()

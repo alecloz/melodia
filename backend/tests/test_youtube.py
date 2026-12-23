@@ -37,7 +37,8 @@ def test_successful_search(monkeypatch, provider):
         "items": [{
             "id": {"videoId": "fJ9rUzIMcZQ"},
             "snippet": {
-                "title": "Queen - Bohemian Rhapsody",
+                "title": "Bohemian Rhapsody",
+                "channelTitle": "Queen - Topic",
                 "thumbnails": {
                     "high": {"url": "https://example.com/image.jpg"}
                 },
@@ -50,13 +51,14 @@ def test_successful_search(monkeypatch, provider):
     assert len(result) == 1
     assert result[0].provider == Provider.YOUTUBE
     assert result[0].external_id == "fJ9rUzIMcZQ"
+    assert result[0].title == "Queen — Bohemian Rhapsody"
     assert result[0].embed_url == (
         "https://www.youtube.com/embed/fJ9rUzIMcZQ"
     )
 
     params = get.call_args.kwargs["params"]
     assert params["videoEmbeddable"] == "true"
-    assert params["q"] == "Queen Bohemian Rhapsody official"
+    assert params["q"] == "Queen Bohemian Rhapsody"
 
 
 def test_api_key_security(monkeypatch, provider):

@@ -18,6 +18,14 @@ RECOLLECTION = "Музыкант вспоминал, что предложил �
 
 @pytest.mark.parametrize(("draft", "category", "entity", "fragment", "document_entity", "reason"), [
     pytest.param(
+        "Сингл «Подмена» вышел в 1988 году.", "release", "recording",
+        CHRONOLOGY, "composition", "MISSING_RECORDING_SUBJECT", id="foreign-title",
+    ),
+    pytest.param(
+        "Сингл «Контур» группы «Другой коллектив» вышел в 1988 году.", "release", "recording",
+        CHRONOLOGY, "composition", "MISSING_RECORDING_SUBJECT", id="foreign-artist",
+    ),
+    pytest.param(
         ALBUM_RELEASE, "release", "composition", "«Группа крови» — альбом группы «Кино» 1988 года.", "album",
         "MUSIC_ENTITY_MISMATCH", id="archived_album_release_is_not_song_release",
     ),
@@ -91,8 +99,8 @@ def test_music_publication_checks_category_subject_and_source(tmp_path, draft, c
         claim_id="draft", role="musicologist", text=draft, recording_id="song",
         music_category=category, music_entity=entity, evidence_ids=["E1"],
     )
-    model = FakeLLM([LLMReply(tool_call=ToolCall("submit_verdict", {
-        "claim_id": "draft", "status": "supported", "reason": "Supported", "evidence_ids": ["E1"],
+    model = FakeLLM([LLMReply(tool_call=ToolCall("submit_verdicts", {
+        "verdicts": [{"id": 1, "verdict": "SUPPORTED"}],
     }))])
     verdict = FactChecker(repo, model, require_music_classification=True).check(ERA, claim)
     assert verdict.reason_code == reason

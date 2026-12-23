@@ -1,7 +1,9 @@
+import json
 import sqlite3
 
 from contextlib import closing
 from datetime import date
+from hashlib import sha256
 from pathlib import Path
 from typing import Literal
 
@@ -41,7 +43,7 @@ PlaybackVerification = Literal["source_found", "embed_confirmed", "playback_veri
 
 
 class ApprovedPlayback(AgentContract):
-    provider: Literal["bandcamp", "rutube", "youtube"]
+    provider: Literal["yandex", "zvuk", "bandcamp", "rutube", "youtube"]
     embed_url: HttpUrl
     source_url: HttpUrl
     verification: PlaybackVerification = "source_found"
@@ -51,6 +53,8 @@ class ApprovedPlayback(AgentContract):
     @model_validator(mode="after")
     def validate_provider(self):
         expected = {
+            "yandex": ("music.yandex.ru", "/iframe/track/"),
+            "zvuk": ("zvuk.com", "/embed/track"),
             "bandcamp": ("bandcamp.com", "/EmbeddedPlayer/"),
             "rutube": ("rutube.ru", "/play/embed/"),
             "youtube": ("www.youtube.com", "/embed/"),
@@ -93,15 +97,17 @@ class CatalogRecording(AgentContract):
     artist: NonEmptyString
     country_key: Country
     release_year: Year
+    popularity_year: Year | None = None
+    first_release_year: Year | None = None
 
-    evidence_ids: list[NonEmptyString] = Field(
-        min_length=1
-    )
+    evidence_ids: list[NonEmptyString]
     approved_playback: list[ApprovedPlayback] | None = None
     provenance: RecordingProvenance | None = None
 
     @model_validator(mode="after")
     def validate_provenance(self):
+        if self.popularity_year is None and not self.evidence_ids:
+            raise ValueError("A legacy recording needs evidence")
         if self.provenance is None:
             return self
         if int(self.provenance.first_release[:4]) != self.release_year:
@@ -166,6 +172,38 @@ class CatalogRepository:
 
                 CREATE INDEX IF NOT EXISTS idx_recordings_era
                 ON recordings(country_key, release_year);
+                CREATE TABLE IF NOT EXISTS editorial_selection (
+                    country_key TEXT NOT NULL,
+                    year INTEGER NOT NULL,
+                    position INTEGER NOT NULL,
+                    recording_id TEXT NOT NULL REFERENCES recordings(recording_id),
+                    artist TEXT NOT NULL,
+                    title TEXT NOT NULL,
+                    PRIMARY KEY (country_key, year, position)
+                );
+                CREATE TABLE IF NOT EXISTS editorial_playback (
+                    recording_id TEXT PRIMARY KEY REFERENCES recordings(recording_id),
+                    checked_on TEXT NOT NULL,
+                    sources TEXT NOT NULL,
+                    diagnostic TEXT
+                );
+                CREATE TABLE IF NOT EXISTS playback_observations (
+                    recording_id TEXT NOT NULL REFERENCES recordings(recording_id),
+                    embed_url TEXT NOT NULL,
+                    environment TEXT NOT NULL,
+                    checked_on TEXT NOT NULL,
+                    payload TEXT NOT NULL,
+                    PRIMARY KEY (recording_id, embed_url, environment)
+                );
+                CREATE TABLE IF NOT EXISTS playback_provider_search (
+                    recording_id TEXT NOT NULL REFERENCES recordings(recording_id),
+                    provider TEXT NOT NULL,
+                    region TEXT NOT NULL,
+                    checked_on TEXT NOT NULL,
+                    sources TEXT NOT NULL,
+                    diagnostic TEXT,
+                    PRIMARY KEY (recording_id, provider, region)
+                );
                 CREATE TABLE IF NOT EXISTS research_http_cache (
                     url TEXT PRIMARY KEY,
                     body TEXT NOT NULL,
@@ -173,6 +211,31 @@ class CatalogRepository:
                 );
                 CREATE TABLE IF NOT EXISTS catalog_snapshots (
                     fingerprint TEXT PRIMARY KEY
+                );
+                CREATE TABLE IF NOT EXISTS verified_research (
+                    owner TEXT NOT NULL,
+                    country_key TEXT NOT NULL,
+                    year INTEGER NOT NULL,
+                    recording_id TEXT NOT NULL,
+                    role TEXT NOT NULL,
+                    context_version TEXT NOT NULL,
+                    verification_version TEXT NOT NULL,
+                    payload TEXT NOT NULL,
+                    stored_at INTEGER NOT NULL,
+                    expires_at INTEGER NOT NULL,
+                    PRIMARY KEY (owner, country_key, year, recording_id, role, context_version, verification_version)
+                );
+                CREATE INDEX IF NOT EXISTS idx_verified_research_expiration ON verified_research(expires_at);
+                CREATE TABLE IF NOT EXISTS research_documents (
+                    scope TEXT, provider TEXT, query TEXT, version TEXT, payload TEXT NOT NULL,
+                    PRIMARY KEY(scope, provider, query, version)
+                );
+                CREATE TABLE IF NOT EXISTS research_evidence (
+                    scope TEXT, version TEXT, payload TEXT NOT NULL, PRIMARY KEY(scope, version)
+                );
+                CREATE TABLE IF NOT EXISTS research_runs (
+                    owner TEXT, run_id TEXT, started_at INTEGER, version TEXT, payload TEXT NOT NULL,
+                    PRIMARY KEY(owner, run_id)
                 );
             """)
 
@@ -199,6 +262,43 @@ class CatalogRepository:
             conn.execute("DELETE FROM research_http_cache WHERE expires_at <= unixepoch()")
             conn.execute(
                 "INSERT OR REPLACE INTO research_http_cache VALUES (?, ?, unixepoch() + 86400)", (url, body),
+            )
+
+    def verified_research(self, owner, era, recording_id, context_version, verification_version, *, music_version=None):
+        with closing(self._connect()) as conn:
+            return conn.execute(
+                """SELECT role, payload FROM verified_research
+                   WHERE owner = ? AND country_key = ? AND year = ?
+                     AND verification_version = ? AND expires_at <> 0
+                     AND ((role = 'musicologist' AND recording_id = ? AND recording_id <> '' AND context_version = ?)
+                          OR (role <> 'musicologist' AND recording_id = '' AND context_version = ?))""",
+                (owner, era.country_key or era.work_id, era.year, verification_version, recording_id,
+                 music_version or context_version, context_version),
+            ).fetchall()
+
+    def store_verified_research(self, owner, era, context_version, verification_version, entries, started_at, *, music_version=None):
+        if not entries:
+            return
+        with closing(self._connect()) as conn, conn:
+            conn.executemany(
+                """INSERT INTO verified_research VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, -1)
+                   ON CONFLICT DO UPDATE SET payload = excluded.payload, stored_at = excluded.stored_at,
+                   expires_at = -1 WHERE excluded.stored_at >= verified_research.stored_at
+                   AND (verified_research.expires_at = 0 OR json_extract(excluded.payload, '$.complete')
+                        >= json_extract(verified_research.payload, '$.complete'))""",
+                ((owner, era.country_key or era.work_id, era.year, recording_id, role,
+                  (music_version or context_version) if role == "musicologist" else context_version, verification_version,
+                  payload, started_at) for recording_id, role, payload in entries),
+            )
+
+    def invalidate_verified_role(self, owner, era, role, recording_id=None):
+        """Mark just one owner's category stale, preserving its history and public documents."""
+        key = (recording_id or getattr(era, "work_id", None)) if role == "musicologist" else ""
+        with closing(self._connect()) as conn, conn:
+            conn.execute(
+                """UPDATE verified_research SET expires_at = 0
+                   WHERE owner=? AND country_key=? AND year=? AND recording_id=? AND role=?""",
+                (owner, era.country_key or era.work_id, era.year, key, role),
             )
 
     def has_snapshot(self, fingerprint: str) -> bool:
@@ -325,12 +425,170 @@ class CatalogRepository:
         placeholders = ", ".join("?" for _ in range(len(columns) + 1))
         conn.execute(f"INSERT INTO {table} VALUES ({placeholders})", (*columns, model.model_dump_json()))
 
+    def set_editorial_selection(self, markets, identity):
+        with closing(self._connect()) as conn, conn:
+            conn.execute("BEGIN IMMEDIATE")
+            scoped = {}
+            playback = {}
+            release_years = {}
+            music_evidence = {}
+            for (payload,) in conn.execute("SELECT payload FROM recordings ORDER BY recording_id"):
+                item = CatalogRecording.model_validate_json(payload)
+                if item.popularity_year is not None or item.recording_id in self.held_ids:
+                    continue
+                key = identity(item.artist, item.title)
+                scoped.setdefault((item.country_key, item.release_year, key), item)
+                if item.provenance:
+                    release_years.setdefault(key, set()).add(int(item.provenance.first_release[:4]))
+                for source in item.approved_playback or ():
+                    playback.setdefault(key, {}).setdefault(str(source.embed_url), source)
+                music_evidence.setdefault(key, {}).update({evidence_id: None for evidence_id in item.evidence_ids})
+            for (country, year, artist, title, payload) in conn.execute(
+                """SELECT s.country_key, s.year, s.artist, s.title, r.payload
+                   FROM editorial_selection s JOIN recordings r USING (recording_id)"""
+            ):
+                scoped.setdefault((country, year, identity(artist, title)), CatalogRecording.model_validate_json(payload))
+            conn.execute("DELETE FROM editorial_selection")
+            for country, eras in markets.items():
+                for year_text, tracks in eras.items():
+                    year = int(year_text)
+                    for position, (artist, title) in enumerate(tracks, 1):
+                        key = identity(artist, title)
+                        item = scoped.get((country, year, key))
+                        if item is None or item.popularity_year is not None:
+                            suffix = sha256(repr(key).encode()).hexdigest()[:20]
+                            recording_id = item.recording_id if item else f"editorial-{country.lower()}-{year}-{suffix}"
+                            evidence_ids = list(item.evidence_ids) if item else []
+                            for evidence_id in music_evidence.get(key, {}):
+                                existing = conn.execute("SELECT payload FROM evidence WHERE evidence_id = ?",
+                                                        (evidence_id,)).fetchone()
+                                if not existing:
+                                    continue
+                                evidence = Evidence.model_validate_json(existing[0])
+                                evidence_suffix = sha256(evidence_id.encode()).hexdigest()[:16]
+                                scoped_id = f"{recording_id}-e-{evidence_suffix}"
+                                if scoped_id in evidence_ids:
+                                    continue
+                                evidence = evidence.model_copy(update={"evidence_id": scoped_id, "country_key": country,
+                                    "year": year, "music_recording_id": recording_id if evidence.music_entity else None})
+                                self._seed_row(conn, "evidence", scoped_id, evidence, (
+                                    scoped_id, evidence.source_id, country, year, evidence.role,
+                                ))
+                                evidence_ids.append(scoped_id)
+                            if item is None:
+                                item = CatalogRecording(
+                                    recording_id=recording_id,
+                                    artist=artist, title=title, country_key=country, release_year=year,
+                                    popularity_year=year, evidence_ids=evidence_ids,
+                                    first_release_year=(next(iter(release_years[key]))
+                                                        if len(release_years.get(key, ())) == 1 else None),
+                                    approved_playback=list(playback.get(key, {}).values()) or None,
+                                )
+                                conn.execute("INSERT OR IGNORE INTO recordings VALUES (?, ?, ?, ?)",
+                                             (item.recording_id, country, year, item.model_dump_json()))
+                            elif evidence_ids != item.evidence_ids:
+                                item = item.model_copy(update={"evidence_ids": evidence_ids})
+                                conn.execute("UPDATE recordings SET payload = ? WHERE recording_id = ?",
+                                             (item.model_dump_json(), item.recording_id))
+                        conn.execute("INSERT INTO editorial_selection VALUES (?, ?, ?, ?, ?, ?)",
+                                     (country, year, position, item.recording_id, artist, title))
+
+    def playback_check(self, recording_id):
+        with closing(self._connect()) as conn:
+            row = conn.execute("SELECT checked_on, sources, diagnostic FROM editorial_playback WHERE recording_id = ?",
+                               (recording_id,)).fetchone()
+        if row:
+            return date.fromisoformat(row[0]), [
+                ApprovedPlayback.model_validate(item) for item in json.loads(row[1])
+            ], row[2]
+        return None
+
+    def save_playback_check(self, recording_id, sources, diagnostic=None):
+        with closing(self._connect()) as conn, conn:
+            conn.execute("INSERT OR REPLACE INTO editorial_playback VALUES (?, ?, ?, ?)", (
+                recording_id, date.today().isoformat(),
+                json.dumps([source.model_dump(mode="json") for source in sources]), diagnostic,
+            ))
+
+    def save_provider_search(self, recording_id, provider, region, sources, diagnostic=None):
+        with closing(self._connect()) as conn, conn:
+            conn.execute("INSERT OR REPLACE INTO playback_provider_search VALUES (?, ?, ?, ?, ?, ?)", (
+                recording_id, provider, region, date.today().isoformat(),
+                json.dumps([source.model_dump(mode="json") for source in sources]), diagnostic,
+            ))
+
+    def playback_searches(self):
+        with closing(self._connect()) as conn:
+            legacy = {(recording, "youtube", "US"): (checked, diagnostic)
+                      for recording, checked, diagnostic in conn.execute(
+                          "SELECT recording_id, checked_on, diagnostic FROM editorial_playback")}
+            legacy.update({(recording, provider, region): (checked, diagnostic)
+                           for recording, provider, region, checked, diagnostic in conn.execute(
+                               """SELECT recording_id, provider, region, checked_on, diagnostic
+                                  FROM playback_provider_search""")})
+            return legacy
+
+    def save_playback_observations(self, rows, environment):
+        with closing(self._connect()) as conn, conn:
+            conn.executemany("INSERT OR REPLACE INTO playback_observations VALUES (?, ?, ?, ?, ?)", [
+                (row["recording_id"], row["embed_url"], environment, date.today().isoformat(), json.dumps(row))
+                for row in rows
+            ])
+
+    def playback_observations(self):
+        with closing(self._connect()) as conn:
+            return {(recording, url, environment): (date.fromisoformat(checked), json.loads(payload))
+                    for recording, url, environment, checked, payload
+                    in conn.execute("SELECT * FROM playback_observations")}
+
     def find_recordings(
         self,
         request: EraRequest,
     ) -> list[CatalogRecording]:
 
         with closing(self._connect()) as conn:
+            if not self.readonly:
+                editorial = conn.execute(
+                    """SELECT r.payload, s.artist, s.title, p.sources
+                       FROM editorial_selection s JOIN recordings r USING (recording_id)
+                       LEFT JOIN editorial_playback p USING (recording_id)
+                       WHERE s.country_key = ? AND s.year = ? ORDER BY s.position""",
+                    (request.country_key, request.year),
+                ).fetchall()
+                if editorial:
+                    provider_sources = {}
+                    for recording_id, payload in conn.execute(
+                        """SELECT p.recording_id, p.sources FROM playback_provider_search p
+                           JOIN editorial_selection s USING (recording_id)
+                           WHERE s.country_key = ? AND s.year = ? ORDER BY p.checked_on DESC""",
+                        (request.country_key, request.year),
+                    ):
+                        provider_sources.setdefault(recording_id, []).extend(json.loads(payload))
+                    observations = {}
+                    for recording_id, embed_url, environment, checked, payload in conn.execute(
+                        """SELECT o.* FROM playback_observations o JOIN editorial_selection s USING (recording_id)
+                           WHERE s.country_key = ? AND s.year = ? ORDER BY o.checked_on DESC""",
+                        (request.country_key, request.year),
+                    ):
+                        if json.loads(payload)["status"] == "verified":
+                            observations.setdefault((recording_id, embed_url), (checked, environment))
+                    result = []
+                    for payload, artist, title, extra in editorial:
+                        item = CatalogRecording.model_validate_json(payload)
+                        sources = {str(source.embed_url): source for source in item.approved_playback or ()}
+                        for row in [*provider_sources.get(item.recording_id, ()), *json.loads(extra or "[]")]:
+                            source = ApprovedPlayback.model_validate(row)
+                            sources.setdefault(str(source.embed_url), source)
+                        for url, source in sources.items():
+                            if check := observations.get((item.recording_id, url)):
+                                sources[url] = source.model_copy(update={"verification": "playback_verified",
+                                    "checked_on": date.fromisoformat(check[0]), "checked_region": check[1]})
+                        result.append(item.model_copy(update={"artist": artist, "title": title,
+                            "popularity_year": request.year,
+                            "first_release_year": int(item.provenance.first_release[:4])
+                            if item.provenance else item.first_release_year,
+                            "approved_playback": list(sources.values()) or None}))
+                    return result
             rows = conn.execute(
                 """
                 SELECT recording_id, payload
@@ -346,7 +604,10 @@ class CatalogRepository:
             CatalogRecording.model_validate_json(payload)
             for recording_id, payload in rows if recording_id not in self.held_ids
         ]
-        return sorted(recordings, key=lambda item: (not item.approved_playback, item.approved_playback is not None))
+        return sorted(recordings, key=lambda item: (
+            not any(source.verification == "playback_verified" for source in item.approved_playback or []),
+            not item.approved_playback, item.approved_playback is not None,
+        ))
 
     def list_recorded_eras(self) -> list[EraRequest]:
         with closing(self._connect()) as conn, conn:

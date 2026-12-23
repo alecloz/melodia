@@ -4,7 +4,9 @@ import json
 import math
 
 from copy import deepcopy
+from dataclasses import replace
 from pathlib import Path
+from time import monotonic
 from urllib.parse import urlsplit
 
 import httpx
@@ -29,106 +31,36 @@ from backend.app.agents.observability import RunControl
 
 RESULT_TOOL = {
     "name": "submit_result",
-    "description": (
-        "Submit the final research result using only "
-        "evidence and recording IDs returned by the search tool."
-    ),
+    "description": "Submit independent facts grounded in the supplied material.",
     "parameters": {
         "type": "object",
         "properties": {
-            "role": {
-                "type": "string",
-                "enum": [
-                    "musicologist",
-                    "historian",
-                    "cultural_expert",
-                    "economist",
-                    "political_scientist",
-                ],
-            },
-            "status": {
-                "type": "string",
-                "enum": ["ok", "empty"],
-            },
-            "claims": {
-                "type": "array",
-                "items": {
-                    "type": "object",
-                    "properties": {
-                        "claim_id": {
-                            "type": "string",
-                        },
-                        "role": {
-                            "type": "string",
-                        },
-                        "text": {
-                            "type": "string",
-                            "description": (
-                                "One factual statement in Russian"
-                            ),
-                        },
-                        "evidence_ids": {
-                            "type": "array",
-                            "minItems": 1,
-                            "items": {
-                                "type": "string",
-                            },
-                        },
-                    },
-                    "required": [
-                        "claim_id",
-                        "role",
-                        "text",
-                        "evidence_ids",
-                    ],
-                },
-            },
-            "recording_ids": {
-                "type": "array",
-                "items": {
-                    "type": "string",
-                },
-            },
+            "role": {"type": "string"},
+            "status": {"type": "string", "enum": ["ok", "empty"]},
+            "claims": {"type": "array", "items": {
+                "type": "object",
+                "properties": {"text": {"type": "string", "description": "One self-contained Russian sentence."}},
+                "required": ["text"],
+            }},
         },
-        "required": [
-            "role",
-            "status",
-            "claims",
-            "recording_ids",
-        ],
+        "required": ["role", "status", "claims"],
     },
 }
 
 
 def research_result_tool(messages: list[dict]) -> dict:
-    """Constrain the final function to the last snapshot actually sent to the model."""
     snapshot = json.loads(next(msg["content"] for msg in reversed(messages) if msg["role"] == "function"))
     tool = deepcopy(RESULT_TOOL)
     fields = tool["parameters"]["properties"]
-    evidence_ids = [item["evidence_id"] for item in snapshot.get("evidence", [])]
-    recording_ids = [item["recording_id"] for item in snapshot.get("recordings", [])]
-    claim_fields = fields["claims"]["items"]["properties"]
-    if "evidence" in snapshot:
-        if evidence_ids:
-            claim_fields["evidence_ids"]["items"]["enum"] = evidence_ids
-        else:
-            fields["claims"]["maxItems"] = 0
-    if "recordings" in snapshot:
-        if recording_ids:
-            fields["recording_ids"]["items"]["enum"] = recording_ids
-            claim_fields["recording_id"] = {"type": "string", "enum": recording_ids}
-        else:
-            fields["recording_ids"]["maxItems"] = 0
     if snapshot.get("role"):
         fields["role"]["enum"] = [snapshot["role"]]
-        claim_fields["role"]["enum"] = [snapshot["role"]]
-    if snapshot.get("role") == "musicologist":
-        claim_fields["music_entity"] = TypeAdapter(MusicEntity).json_schema()
-        claim_fields["music_category"] = TypeAdapter(MusicCategory).json_schema()
-        required = fields["claims"]["items"]["required"]
-        required.extend(("music_entity", "music_category"))
-        if recording_ids:
-            required.append("recording_id")
+    music = snapshot.get("role") == "musicologist"
+    fields["claims"]["maxItems"] = (10 if music else 7) if snapshot.get("evidence") else 0
+    if music:
+        item = fields["claims"]["items"]
+        item["properties"]["music_entity"] = TypeAdapter(MusicEntity).json_schema()
+        item["properties"]["music_category"] = TypeAdapter(MusicCategory).json_schema()
+        item["required"].extend(("music_entity", "music_category"))
     return tool
 
 
@@ -147,10 +79,11 @@ class GigaChatLLM:
 
     mode = "live"
     supports_result_repair = True
+    supports_verdict_batch = True
 
     def __init__(
         self,
-        model: str = "GigaChat-2",
+        model: str = "GigaChat-3-Ultra",
         ca_bundle_file: str | None = None,
         *,
         run_control: RunControl | None = None,
@@ -192,7 +125,9 @@ class GigaChatLLM:
         request_tools = list(tools)
         function_call = "auto" if tools else "none"
 
-        if has_tool_result:
+        if len(tools) == 1 and tools[0]["name"] == "submit_verdicts":
+            function_call = {"name": "submit_verdicts"}
+        if has_tool_result and tools:
             request_tools.append(research_result_tool(messages))
 
             function_call = {
@@ -204,11 +139,18 @@ class GigaChatLLM:
                 "content": (
                     "Submit your final result using submit_result. "
                     "Cover the distinct evidenced facts in Russian in narrative order. "
-                    "Use exact evidence IDs from the search result. "
                     "Use empty status if no evidence is available. "
-                    "Do not invent facts or identifiers."
+                    "Do not invent facts."
                 ),
             })
+
+        queued_at = monotonic()
+        queue_ms = None
+        call_at = None
+
+        def timed(metrics):
+            return replace(metrics, queue_ms=queue_ms,
+                           provider_ms=round((monotonic() - call_at) * 1000) if call_at is not None else None)
 
         try:
             # Все экземпляры адаптера используют один
@@ -216,6 +158,8 @@ class GigaChatLLM:
             lease = (GIGACHAT_LIMITER.acquire(timeout, self.run_control.checkpoint)
                      if self.run_control is not None else GIGACHAT_LIMITER.acquire(timeout))
             with lease as remaining:
+                call_at = monotonic()
+                queue_ms = round((call_at - queued_at) * 1000)
                 if self.run_control is not None:
                     self.run_control.checkpoint()
 
@@ -233,7 +177,16 @@ class GigaChatLLM:
                             messages=request_messages,
                             functions=request_tools,
                             function_call=function_call,
-                            temperature=0.1,
+                            temperature=0.1 if (
+                                any(tool.get("name") == "submit_verdicts" for tool in tools)
+                                or any(
+                                    message.get("role") == "system"
+                                    and message.get("content", "").startswith(
+                                        "Ты фактчекер проекта Melodia."
+                                    )
+                                    for message in messages
+                                )
+                            ) else 0.4,
                             max_tokens=max_output_tokens,
                         )
                     )
@@ -241,7 +194,7 @@ class GigaChatLLM:
         except httpx.TimeoutException:
             raise TimeoutError("MODEL_TIMEOUT") from None
         except LengthFinishReasonError as error:
-            raise ModelCallError("MODEL_OUTPUT_LIMIT", metrics=_metrics(error.completion)) from None
+            raise ModelCallError("MODEL_OUTPUT_LIMIT", metrics=timed(_metrics(error.completion))) from None
         except ResponseError as error:
             status = error.status_code
             stage = "auth" if "oauth" in urlsplit(str(error.url)).path.casefold() else "chat"
@@ -253,14 +206,14 @@ class GigaChatLLM:
                 if math.isfinite(requested) and requested > 0:
                     delay = requested
             raise ModelCallError(
-                f"MODEL_HTTP_{status}", retry_after=delay, metrics=ModelMetrics(provider_stage=stage),
+                f"MODEL_HTTP_{status}", retry_after=delay, metrics=timed(ModelMetrics(provider_stage=stage)),
             ) from None
         except httpx.TransportError:
-            raise ModelCallError("MODEL_TRANSPORT", retry_after=0.5) from None
+            raise ModelCallError("MODEL_TRANSPORT", retry_after=0.5, metrics=timed(ModelMetrics())) from None
 
         if not response.choices:
             raise ModelCallError("MODEL_INVALID_RESPONSE", retry_after=0)
-        metrics = _metrics(response)
+        metrics = timed(_metrics(response))
         if metrics.finish_reason == "length":
             raise ModelCallError("MODEL_OUTPUT_LIMIT", metrics=metrics)
         if metrics.finish_reason == "error":
@@ -285,7 +238,13 @@ class GigaChatLLM:
                 raise ModelCallError("MODEL_INVALID_RESPONSE", retry_after=0, metrics=metrics) from None
 
             if name == "submit_result" and has_tool_result:
-                result = dict(arguments)
+                # Ignore any unsolicited references. The runtime binds prose to its snapshot.
+                result = {key: arguments[key] for key in ("role", "status", "claims") if key in arguments}
+                if isinstance(result.get("claims"), list):
+                    result["claims"] = [
+                        {key: row[key] for key in ("text", "music_entity", "music_category") if key in row}
+                        if isinstance(row, dict) else row for row in result["claims"]
+                    ]
 
                 if result.get("status") == "empty":
                     result["reason_code"] = "NO_FINDINGS"

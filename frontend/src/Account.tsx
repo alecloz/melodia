@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { ChevronDown, LogIn, LogOut, UserRound } from 'lucide-react'
 import { ApiError, beginGoogleLogin, getProfile, logout, type Profile } from './api'
 
@@ -10,8 +10,17 @@ const authMessages = new Map([
   ['unavailable', loginUnavailable],
 ])
 
-export function Account() {
+export function Account({ onSessionChange }: { onSessionChange?: () => void } = {}) {
   const [user, setUser] = useState<Profile | null>(null)
+  const previousProfile = useRef<Profile | null | undefined>(undefined)
+  const applyProfile = useCallback((current: Profile | null) => {
+    const previous = previousProfile.current
+    previousProfile.current = current
+    if (previous !== undefined && (previous?.name !== current?.name || previous?.picture !== current?.picture)) {
+      onSessionChange?.()
+    }
+    setUser(current)
+  }, [onSessionChange])
   const [avatarFailed, setAvatarFailed] = useState(false)
   const [signingIn, setSigningIn] = useState(false)
   const [signingOut, setSigningOut] = useState(false)
@@ -53,7 +62,7 @@ export function Account() {
       controller = new AbortController()
       const { signal } = controller
       getProfile(signal).then(({ user: current }) => {
-        if (!signal.aborted) setUser(current)
+        if (!signal.aborted) applyProfile(current)
       }).catch(() => {
         // The catalog remains usable while the profile endpoint is unavailable.
       })
@@ -66,7 +75,7 @@ export function Account() {
       window.clearInterval(timer)
       window.removeEventListener('focus', refresh)
     }
-  }, [signingOut])
+  }, [signingOut, applyProfile])
 
   useEffect(() => setAvatarFailed(false), [user?.picture])
 
@@ -97,7 +106,7 @@ export function Account() {
       await logout(controller.signal)
       if (!controller.signal.aborted) {
         restoreLoginFocus.current = true
-        setUser(null)
+        applyProfile(null)
       }
     } catch {
       if (!controller.signal.aborted) setMessage('Не удалось выйти. Попробуйте ещё раз.')

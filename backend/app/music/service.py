@@ -16,7 +16,11 @@ from backend.app.music.providers.base import (
 )
 from backend.app.music.exceptions import MusicProviderError
 from backend.app.music.resilience import CircuitBreaker, retry
-from backend.app.music.ranking import rank_sources, score_source
+from backend.app.music.ranking import (
+    rank_sources,
+    score_source,
+    is_live_version,
+)
 
 
 logger = logging.getLogger(__name__)
@@ -144,14 +148,78 @@ class MusicService:
 
         return [Track(title=title, artist=artist)]
 
+    def _search_alternatives(
+        self, provider, breaker, track, excluded, failed
+    ) -> list[PlaybackSource]:
+        if getattr(provider, "provider", None) != Provider.YANDEX:
+            return []
+
+        search = getattr(provider, "search_alternatives", None)
+
+        if search is None or track.release_year is None:
+            return []
+
+        key = self._cache_key(
+            "playback-alternatives-v1",
+            type(provider).__name__,
+            track.title.strip().casefold(),
+            track.artist.strip().casefold(),
+            str(track.release_year),
+        )
+
+        cached = self._cache_get(key)
+        sources = None
+
+        if cached is not None:
+            try:
+                sources = [
+                    PlaybackSource(**{
+                        **item,
+                        "provider": Provider(item["provider"]),
+                    })
+                    for item in cached
+                ]
+            except (TypeError, ValueError, KeyError):
+                logger.warning("Invalid cached alternatives")
+
+        if sources is None:
+            try:
+                sources = breaker.execute(
+                    lambda: search(track)
+                )
+                if self.cache is not None:
+                    try:
+                        self.cache.set(
+                            key, [asdict(item) for item in sources]
+                        )
+                    except (sqlite3.Error, ValueError, TypeError):
+                        logger.warning("Alternative cache write failed")
+            except MusicProviderError as error:
+                logger.warning(
+                    "Alternative search failed: %s",
+                    type(error).__name__,
+                )
+                return []
+
+        return [
+            source for source in self._select_sources(
+                track, sources, excluded
+            )
+            if source.embed_url not in failed
+        ]
+
     def search_playback(
         self,
         track: Track,
         excluded_providers: set[Provider] | None = None,
+        *,
+        failed_embeds: set[str] | None = None,
     ) -> list[PlaybackSource]:
         """Поиск с кэшем, ранжированием и fallback."""
 
         excluded = excluded_providers or set()
+        failed = failed_embeds or set()
+        live_fallback = []
 
         for provider, breaker in zip(
             self.playback_providers,
@@ -162,13 +230,15 @@ class MusicService:
                 continue
 
             key = self._cache_key(
-                "playback",
+                "playback-v2",
                 type(provider).__name__,
                 track.title.strip().casefold(),
                 track.artist.strip().casefold(),
+                str(track.release_year),
             )
 
-            cached = self._cache_get(key)
+            is_local = getattr(provider, 'provider', None) == Provider.LOCAL
+            cached = None if is_local else self._cache_get(key)
 
             if cached:
                 try:
@@ -189,7 +259,34 @@ class MusicService:
                     )
 
                     if selected:
-                        return selected
+                        remaining = [source for source in selected if source.embed_url not in failed]
+                        if remaining:
+                            studio = [
+                                source for source in remaining
+                                if not is_live_version(track, source)
+                            ]
+
+                            if studio:
+                                return rank_sources(
+                                    track, studio
+                                )
+
+                            live_fallback.extend(remaining)
+
+                        alternatives = self._search_alternatives(
+                            provider, breaker, track, excluded, failed
+                        )
+
+                        studio = [
+                            source for source in alternatives
+                            if not is_live_version(track, source)
+                        ]
+
+                        if studio:
+                            return rank_sources(track, studio)
+
+                        live_fallback.extend(alternatives)
+                        continue
 
                     # Не повторяем поиск, если все
                     # закэшированные источники исключены.
@@ -216,15 +313,38 @@ class MusicService:
                     track, sources
                 )
 
-                if relevant:
+                if relevant and not is_local:
                     self._cache_set(key, sources)
 
-                selected = self._select_sources(
-                    track, sources, excluded
-                )
+                selected = [source for source in self._select_sources(track, sources, excluded)
+                            if source.embed_url not in failed]
 
                 if selected:
-                    return selected
+                    studio = [
+                        source for source in selected
+                        if not is_live_version(track, source)
+                    ]
+
+                    if studio:
+                        return rank_sources(
+                            track, studio
+                        )
+
+                    live_fallback.extend(selected)
+
+                alternatives = self._search_alternatives(
+                    provider, breaker, track, excluded, failed
+                )
+
+                studio = [
+                    source for source in alternatives
+                    if not is_live_version(track, source)
+                ]
+
+                if studio:
+                    return rank_sources(track, studio)
+
+                live_fallback.extend(alternatives)
 
             except MusicProviderError as error:
                 logger.warning(
@@ -233,4 +353,9 @@ class MusicService:
                     type(error).__name__,
                 )
 
-        return []
+        unique_live = {
+            source.embed_url: source
+            for source in live_fallback
+        }
+
+        return rank_sources(track, list(unique_live.values()))

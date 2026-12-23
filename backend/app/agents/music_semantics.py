@@ -19,7 +19,7 @@ CREATIVE_WORK = re.compile(
 )
 WRITING_YEAR = re.compile(r"\b(?:написан\w*|сочин[её]н\w*|composed|written)\s+(?:в|in)\s+([12]\d{3})\b", re.IGNORECASE)
 RECORDING_YEAR = re.compile(r"\b(?:записан\w*|recorded)\s+(?:в|in)\s+([12]\d{3})\b", re.IGNORECASE)
-ATTRIBUTION = re.compile(r"\b(?:по\s+(?:словам|воспоминаниям|версии)|вспоминал\w*|рассказывал\w*|"
+ATTRIBUTION = re.compile(r"\b(?:(?:по|согласно)\s+(?:словам|воспоминаниям|версии|мнению|свидетельству)|вспомина\w*|рассказыва\w*|"
                          r"утверждал\w*|предполож\w*|возможно|according to|recalled|suggested|may have)\b", re.IGNORECASE)
 MOTIVE = re.compile(r"\b(?:иде[яюи]|замыс\w*|назван\w*|вдохнов\w*|inspir\w*|idea|title)\b", re.IGNORECASE)
 EXPLICIT_CATEGORIES = {
@@ -88,6 +88,10 @@ def music_evidence_issue(claim: Claim, request: ResearchScope, evidence: list[di
         cited_years = {year for fragment in fragments for year in milestone.findall(fragment)}
         if len(claimed_years) == len(cited_years) == 1 and claimed_years != cited_years:
             return "MUSIC_MILESTONE_DATE_MISMATCH"
+    if claim.music_category in {"composition_creation", "recording_process"} and not ATTRIBUTION.search(claim.text):
+        lines = [line for fragment in fragments for line in fragment.splitlines() if CREATIVE_WORK.search(line)]
+        if lines and all(ATTRIBUTION.search(line) for line in lines):
+            return "MUSIC_ATTRIBUTION_MISSING"
     if claim.music_category == "composition_creation" and MOTIVE.search(claim.text) and not ATTRIBUTION.search(claim.text):
         lines_about_motive = [line for fragment in fragments for line in fragment.splitlines() if MOTIVE.search(line)]
         if lines_about_motive and all(ATTRIBUTION.search(line) for line in lines_about_motive):

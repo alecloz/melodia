@@ -1,4 +1,6 @@
 import os
+import re
+from html import unescape
 
 import requests
 from dotenv import load_dotenv
@@ -9,6 +11,7 @@ from backend.app.music.models import (
     Provider,
 )
 from backend.app.music.providers.base import PlaybackProvider
+from backend.app.music.ranking import contains_phrase, normalize
 from backend.app.music.exceptions import (
     ProviderConfigurationError,
     ProviderUnavailableError,
@@ -39,20 +42,54 @@ class YouTubeProvider(PlaybackProvider):
                 "YouTube API key is missing"
             )
 
-    def search(self, track: Track) -> list[PlaybackSource]:
+    def search(self, track: Track, *, region: str | None = None, limit: int = 5) -> list[PlaybackSource]:
         """Поиск кандидатов для воспроизведения."""
 
         params = {
             "part": "snippet",
-            "q": f"{track.artist} {track.title} official",
+            "q": f"{track.artist} {track.title}",
             "type": "video",
             "videoEmbeddable": "true",
-            "maxResults": 5,
+            "videoSyndicated": "true",
+            "maxResults": limit,
         }
+        if region:
+            params["regionCode"] = region
 
+        items = self._items(self.BASE_URL, params)
+        try:
+            return [
+                self._parse_source(item, track)
+                for item in items
+                if re.fullmatch(r"[A-Za-z0-9_-]{11}", item["id"]["videoId"])
+                and item["snippet"].get("liveBroadcastContent") not in {"live", "upcoming"}
+            ]
+        except (ValueError, KeyError, TypeError, AttributeError):
+            raise ProviderResponseError("Invalid YouTube response") from None
+
+    def embeddable_ids(self, sources: list[PlaybackSource], region: str | None) -> set[str]:
+        if not sources:
+            return set()
+        items = self._items("https://www.googleapis.com/youtube/v3/videos", {
+            "part": "status,contentDetails", "id": ",".join(source.external_id for source in sources),
+        })
+        accepted = set()
+        for item in items:
+            status = item.get("status", {})
+            if status.get("embeddable") is not True or status.get("privacyStatus") == "private":
+                continue
+            restriction = item.get("contentDetails", {}).get("regionRestriction", {})
+            allowed = restriction.get("allowed")
+            if allowed == [] or (region and (region in restriction.get("blocked", ()) or
+                                            (allowed is not None and region not in allowed))):
+                continue
+            accepted.add(item["id"])
+        return accepted
+
+    def _items(self, url, params):
         try:
             response = requests.get(
-                self.BASE_URL,
+                url,
                 params=params,
                 headers={"x-goog-api-key": self.api_key},
                 timeout=self.timeout,
@@ -95,26 +132,30 @@ class YouTubeProvider(PlaybackProvider):
             )
 
         try:
-            return [
-                self._parse_source(item)
-                for item in response.json()["items"]
-            ]
+            items = response.json()["items"]
+            if not isinstance(items, list):
+                raise ValueError
+            return items
         except (ValueError, KeyError, TypeError, AttributeError):
             raise ProviderResponseError(
                 "Invalid YouTube response"
             ) from None
 
     @staticmethod
-    def _parse_source(item: dict) -> PlaybackSource:
+    def _parse_source(item: dict, track: Track) -> PlaybackSource:
         """Преобразует ответ YouTube в PlaybackSource."""
 
         video_id = item["id"]["videoId"]
         snippet = item["snippet"]
+        title = unescape(snippet["title"])
+        channel = normalize(snippet.get("channelTitle", "")).removesuffix(" topic")
+        if channel == normalize(track.artist) and not contains_phrase(normalize(title), track.artist):
+            title = f"{track.artist} — {title}"
 
         return PlaybackSource(
             provider=Provider.YOUTUBE,
             external_id=video_id,
-            title=snippet["title"],
+            title=title,
             embed_url=f"https://www.youtube.com/embed/{video_id}",
             source_url=f"https://www.youtube.com/watch?v={video_id}",
             thumbnail_url=(

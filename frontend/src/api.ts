@@ -1,6 +1,8 @@
 export type Country = 'US' | 'ENGLAND' | 'RU'
 export type Era = { country_key: Country; year: number }
-export type ResearchQuery = (Era & { recording_id?: string }) | { work_id: string }
+export type EraResearch = Era & { recording_id?: string }
+export type ResearchPart = 'all' | 'epoch' | 'music'
+export type ResearchQuery = (EraResearch & { part?: ResearchPart; force_refresh?: boolean }) | { work_id: string }
 type ResearchTarget = { country_key: Country | null; year: number; work_id?: string | null; recording_id?: string | null }
 export type Role = 'musicologist' | 'historian' | 'cultural_expert' | 'economist' | 'political_scientist'
 export type Agent = Role | 'factchecker'
@@ -10,9 +12,11 @@ export type Recording = {
   title: string
   artist: string
   release_year: number
+  popularity_year?: number | null
+  first_release_year?: number | null
   evidence_ids: string[]
 }
-export type Provider = 'bandcamp' | 'rutube' | 'youtube'
+export type Provider = 'yandex' | 'zvuk' | 'local' | 'bandcamp' | 'rutube' | 'youtube'
 export type Candidate = {
   provider: Provider
   media_type: 'audio' | 'video'
@@ -20,9 +24,18 @@ export type Candidate = {
   source_url: string
   verification?: 'source_found' | 'embed_confirmed' | 'playback_verified'
 }
+export type Narrative = {
+  role: Role
+  text: string
+  review_status: 'model_reviewed' | 'unchecked'
+  review_reason?: string | null
+  recording_id?: string | null
+  sources: { evidence_id: string; source: Source }[]
+  origin: 'fresh' | 'cache'
+}
 export type Trace = {
   run_id: string
-  role: Agent
+  role?: Agent | null
   event: string
   status: string
   elapsed_ms: number
@@ -30,8 +43,15 @@ export type Trace = {
   call_count: number
   diagnostic_code?: string | null
   tool?: string | null
+  cache_scope?: 'epoch' | 'music' | null
+  category_role?: Role | null
+  claims?: Claim[] | null
+  narrative?: Narrative | null
+  research_ms?: number | null
+  verification_ms?: number | null
 }
 export type Claim = {
+  publication_status?: 'verified' | 'source_linked'
   claim_id: string
   role: Role
   text: string
@@ -40,6 +60,7 @@ export type Claim = {
   music_category?: 'composition_creation' | 'recording_process' | 'musical_features' | 'premiere'
     | 'release' | 'popularity' | 'cultural_impact' | 'album_context' | null
   sources: { evidence_id: string; source: Source }[]
+  origin?: 'cache' | 'research'
 }
 export type Context = ResearchTarget & {
   role: Agent
@@ -50,6 +71,12 @@ export type Context = ResearchTarget & {
   excluded: { id: string; reason: string }[]
   checked_claim_id?: string | null
   checked_claim_role?: Role | null
+  judge_messages?: { role: string; content: string }[]
+  original_narrative?: string | null
+  reviewed_narrative?: string | null
+  review_status?: string | null
+  review_reason?: string | null
+  review_model_calls?: number | null
   recordings?: Pick<Recording, 'recording_id' | 'title' | 'artist' | 'release_year'>[]
 }
 export type Research = ResearchTarget & {
@@ -57,15 +84,23 @@ export type Research = ResearchTarget & {
   run_id: string
   status: string
   verification_status: string
+  recordings?: Recording[]
   published_claims: Claim[]
+  narratives?: Narrative[]
   agents: {
     role: Role; status: string; diagnostic_code?: string | null; model_calls: number; tool_calls: number
     task?: string; search_queries?: string[]; found_documents?: number | null; source_count?: number
+    search_providers?: string[]; external_search_calls?: number; search_ms?: number
+    search_cache?: string; evidence_cache?: string; fallback_reason?: string | null
+    original_metrics?: { external_search_calls?: number; model_calls?: number }
+    discovered_urls?: string[]
     formed_claims?: number; published_claims?: number; blocked_claims?: number; publication_diagnostic?: string | null
+    origin?: 'cache' | 'research'
   }[]
   agent_trace: Trace[]
   context_inspector: Context[]
   factchecks?: {
+    publication_status?: 'verified' | 'source_linked' | 'blocked'
     ref: number; role: Role; context_ref?: string | null; published_claim_id?: string | null
     cited_evidence_ids: string[]; verdict_evidence_ids: string[]; verdict: string
     status: string; diagnostic_code?: string | null
@@ -74,10 +109,26 @@ export type Research = ResearchTarget & {
   tool_calls: number
   blocked_claims: number
   verified_claims?: number | null
+  formed_claims?: number
+  source_linked_claims?: number
+  technical_errors?: number
+  contradicted_claims?: number
+  insufficient_claims?: number
   elapsed_ms: number
   source_count?: number
   unavailable_sources?: Role[]
+  context_cache?: {
+    epoch: 'hit' | 'partial' | 'miss'
+    music: 'hit' | 'partial' | 'miss' | 'not_requested'
+    avoided_agents: number
+    planned_roles: Role[]
+    ready_roles: Role[]
+    snapshot_only: boolean
+  } | null
+  token_usage?: { prompt_tokens: number | null; completion_tokens: number | null; measured_calls: number } | null
+  timing?: ResearchTiming | null
 }
+export type ResearchTiming = { ttfvr_ms: number | null; total_ms: number; outcome: string }
 export type ErrorDetails = { status: number; code: string; run_id?: string | null }
 
 const errorMessages: Record<number, string> = {
@@ -90,7 +141,7 @@ const errorMessages: Record<number, string> = {
 }
 
 export class ApiError extends Error {
-  constructor(readonly details: ErrorDetails, readonly retryAfterMs = 0) {
+  constructor(readonly details: ErrorDetails, readonly retryAfterMs = 0, readonly timing?: ResearchTiming) {
     super(errorMessages[details.status] ?? 'Не удалось выполнить запрос.')
   }
 }
@@ -146,9 +197,10 @@ export async function beginGoogleLogin(signal: AbortSignal) {
 export const getEras = (signal: AbortSignal) => json<Era[]>('catalog/eras', signal)
 export const getCatalog = (era: Era, signal: AbortSignal) =>
   json<{ recordings: Recording[] }>(`catalog?country_key=${era.country_key}&year=${era.year}`, signal)
-export const getPlayback = (era: Era, recordingId: string, excluded: Provider[], signal: AbortSignal) =>
-  json<{ sources: Candidate[]; search_available?: boolean }>('playback', signal, {
-    ...era, recording_id: recordingId, excluded_providers: excluded,
+export const getPlayback = (era: Era, recordingId: string, excluded: Provider[], signal: AbortSignal,
+  failed: string[] = []) =>
+  json<{ sources: Candidate[]; search_available?: boolean; saved_sources?: boolean }>('playback', signal, {
+    ...era, recording_id: recordingId, excluded_providers: excluded, failed_embeds: failed,
   })
 
 export function parseFrame(frame: string) {
@@ -159,6 +211,18 @@ export function parseFrame(frame: string) {
     if (line.startsWith('data:')) lines.push(line.slice(5).replace(/^ /, ''))
   }
   return lines.length ? { name, data: JSON.parse(lines.join('\n')) } : null
+}
+
+function researchMatches(query: ResearchQuery, data: ResearchTarget) {
+  return 'work_id' in query ? data.work_id === query.work_id :
+    !data.work_id && data.country_key === query.country_key && data.year === query.year &&
+    (data.recording_id ?? undefined) === query.recording_id
+}
+
+export async function getResearchContext(query: EraResearch, signal: AbortSignal): Promise<Research> {
+  const result = await (await request('research/context', signal, query)).json()
+  if (!result.context_cache || !researchMatches(query, result)) throw new Error('Invalid research context')
+  return result
 }
 
 // Keep the admission key across same-tab navigation. It grants no access to research data.
@@ -184,10 +248,6 @@ export async function researchStream(
   onTrace: (trace: Trace) => void,
 ): Promise<Research> {
   const classical = 'work_id' in query
-  const matches = (data: ResearchTarget) => classical
-    ? data.work_id === query.work_id
-    : !data.work_id && data.country_key === query.country_key && data.year === query.year &&
-      (data.recording_id ?? undefined) === query.recording_id
   const response = await request(classical ? 'research/classical/stream' : 'research/stream', signal, query, {
     headers: { 'X-Melodia-Research-Client': researchClientId() },
   })
@@ -212,16 +272,16 @@ export async function researchStream(
         end = separator.exec(buffer)
         if (!event) continue
         const { name, data } = event
-        if (name === 'research_started' && !runId && matches(data)) {
+        if (name === 'research_started' && !runId && researchMatches(query, data)) {
           runId = data.run_id
           if (runId) onStart(runId)
         }
         if (name === 'error' && (!data.error.run_id || !runId || data.error.run_id === runId)) {
-          throw new ApiError(data.error)
+          throw new ApiError(data.error, 0, data.timing)
         }
         if (!runId || data.run_id !== runId) continue
-        if (name === 'research_finished' && matches(data)) return data
-        if (name === data.event && data.role) onTrace(data)
+        if (name === 'research_finished' && researchMatches(query, data)) return data
+        if (name === data.event && (data.role || data.cache_scope)) onTrace(data)
       }
     }
   } finally {

@@ -1,4 +1,3 @@
-from threading import Barrier
 
 import pytest
 
@@ -142,28 +141,25 @@ def test_partial_failure(builder, era):
     )
 
 
-def test_agents_really_run_in_parallel(builder, era):
+def test_agents_finish_before_next_subject_starts(builder, era):
 
-    barrier = Barrier(2, timeout=5)
-
-    class ParallelFakeLLM(FakeLLM):
-
-        def complete(self, *args, **kwargs):
-
-            if self.calls == 0:
-                barrier.wait()
-
-            return super().complete(*args, **kwargs)
+    from backend.app.agents.observability import RunControl
+    trace = []
 
     orchestrator = ResearchOrchestrator(
         active_roles=("musicologist", "historian"),
         context_builder=builder,
-        llm_factory=lambda role: ParallelFakeLLM(
+        llm_factory=lambda role: FakeLLM(
             make_replies(role)
         ),
     )
 
-    result = orchestrator.run(era)
+    result = orchestrator.run(era, control=RunControl(trace.append))
+    assert [(event["event"], event["role"]) for event in trace
+            if event["event"] in {"agent_started", "agent_finished"}] == [
+        ("agent_started", "musicologist"), ("agent_finished", "musicologist"),
+        ("agent_started", "historian"), ("agent_finished", "historian"),
+    ]
 
     assert result.status == "ok"
     assert result.model_calls == 4

@@ -6,6 +6,9 @@ class Provider(StrEnum):
     """Поддерживаемые источники музыкальных данных."""
 
     MUSICBRAINZ = "musicbrainz"
+    YANDEX = "yandex"
+    ZVUK = "zvuk"
+    LOCAL = "local"
     YOUTUBE = "youtube"
     RUTUBE = "rutube"
     VK = "vk"

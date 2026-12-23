@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
-import type { Agent, Research, ResearchQuery, Trace } from './api'
+import type { Research, ResearchQuery, ResearchTiming, Trace } from './api'
 import { ApiError, errorText, researchStream } from './api'
 
 export type JournalEntry = {
   event: string
   run_id: string
   received: number
-  role?: Agent
+  role?: Trace['role']
+  cache_scope?: Trace['cache_scope']
   status?: string
   elapsed_ms?: number
   diagnostic_code?: string | null
@@ -21,34 +22,147 @@ export type Investigation = {
   diagnostic?: string
   waiting?: 'retrying' | 'manual'
   cancelled?: boolean
+  running?: boolean
+  loadingContext?: boolean
+  timing?: ResearchTiming
+  slotWaitMs?: number
+  cancelledRuns?: number
 }
 const freshRun = (): Investigation => ({ runId: '', entries: [], trace: [], result: null, error: '' })
 const retryDelays = [2000, 4000, 8000]
 
-export function useInvestigation(query: ResearchQuery | null) {
-  const [snapshot, setSnapshot] = useState<{ query: ResearchQuery; investigation: Investigation } | null>(null)
+type Snapshot = { query: ResearchQuery; session: number; investigation: Investigation }
+type Intent = { query: ResearchQuery; session: number }
+
+function epochPreview(snapshot: Snapshot | null, query: ResearchQuery | null, session: number): Research | null {
+  const result = snapshot?.investigation.result
+  if (!snapshot || !result || snapshot.session !== session || !query || 'work_id' in query ||
+      result.country_key !== query.country_key || result.year !== query.year) return null
+  const claims = result.published_claims.filter(claim => claim.role !== 'musicologist' && !claim.recording_id)
+    .map(claim => ({ ...claim, origin: 'cache' as const }))
+  const narratives = (result.narratives ?? [])
+    .filter(item => item.role !== 'musicologist' && !item.recording_id)
+    .map(item => ({ ...item, origin: 'cache' as const }))
+  const ids = new Set(claims.map(claim => claim.claim_id))
+  const verifiedRoles = new Set([
+    ...claims.map(claim => claim.role),
+    ...narratives.map(item => item.role),
+  ])
+  const citedEvidence = new Set([
+    ...claims.flatMap(claim => claim.sources.map(source => source.evidence_id)),
+    ...narratives.flatMap(item => item.sources.map(source => source.evidence_id)),
+  ])
+  const factchecks = result.factchecks?.filter(check => check.published_claim_id && ids.has(check.published_claim_id))
+  return {
+    ...result,
+    status: claims.length || narratives.length ? 'partial' : 'empty',
+    recording_id: query.recording_id,
+    recordings: [],
+    published_claims: claims,
+    narratives,
+    agents: result.agents.filter(agent => verifiedRoles.has(agent.role)).map(agent => ({
+      ...agent, model_calls: 0, tool_calls: 0, origin: 'cache',
+    })),
+    factchecks,
+    context_inspector: result.context_inspector.filter(context =>
+      context.role !== 'factchecker' && verifiedRoles.has(context.role))
+      .map(context => ({
+        ...context, excluded: [], selected_recording_ids: [], recordings: [],
+        selected_evidence_ids: context.selected_evidence_ids.filter(id => citedEvidence.has(id)),
+        materials: context.materials?.filter(material => citedEvidence.has(material.evidence_id)),
+      })),
+    agent_trace: [],
+    model_calls: 0,
+    tool_calls: 0,
+    token_usage: null,
+    blocked_claims: 0,
+    formed_claims: claims.length,
+    verified_claims: claims.filter(c => c.publication_status === 'verified').length,
+    source_linked_claims: claims.filter(c => c.publication_status === 'source_linked').length,
+    technical_errors: factchecks?.filter(c => c.status !== 'ok').length,
+    contradicted_claims: 0,
+    insufficient_claims: 0,
+    unavailable_sources: result.unavailable_sources?.filter(role => role !== 'musicologist'),
+    elapsed_ms: 0,
+    timing: null,
+    context_cache: result.context_cache ? {
+      ...result.context_cache, music: query.recording_id ? 'miss' : 'not_requested', snapshot_only: true, planned_roles: [],
+      ready_roles: result.context_cache.ready_roles.filter(role => role !== 'musicologist'),
+    } : undefined,
+  }
+}
+
+export function useInvestigation(query: ResearchQuery | null, {
+  reuse = false, session = 0,
+}: { reuse?: boolean; session?: number } = {}) {
+  const [snapshot, setSnapshot] = useState<Snapshot | null>(null)
+  const requested = useRef<Intent | null>(null)
+  const activeEpoch = useRef('')
+  const researchedEpoch = useRef(false)
+  const songResults = useRef(new Map<string, Investigation>())
+  const previousSong = useRef('')
+  const cancelledRuns = useRef(0)
   const [researchAttempt, setResearchAttempt] = useState(0)
   const research = useRef<{ controller: AbortController; settled: boolean; interrupt: () => void } | null>(null)
-  const completed = useRef<{ query: ResearchQuery; attempt: number } | null>(null)
 
   useEffect(() => {
-    if (!query) return
-    if (completed.current?.query === query && completed.current.attempt === researchAttempt) return
+    if (!query) {
+      activeEpoch.current = ''
+      researchedEpoch.current = false
+      previousSong.current = ''
+      songResults.current.clear()
+      requested.current = null
+      setSnapshot(null)
+      return
+    }
+
+    const intent = requested.current?.query === query && requested.current.session === session ? requested.current : null
+    requested.current = null
+
+    const epochKey = 'work_id' in query
+      ? `${session}:work:${query.work_id}`
+      : `${session}:${query.country_key}:${query.year}`
+
+    if (activeEpoch.current !== epochKey) {
+      activeEpoch.current = epochKey
+      researchedEpoch.current = false
+      previousSong.current = ''
+      songResults.current.clear()
+    }
+
+    const songId = 'work_id' in query ? '' : query.recording_id ?? ''
+    const songChanged = previousSong.current !== songId
+    previousSong.current = songId
+
+    const savedSong = songResults.current.get(songId)
+    const autoMusic = reuse && researchedEpoch.current &&
+      songChanged && !!songId && !savedSong
+
+    if (intent) researchedEpoch.current = true
+
+    const shouldRun = !!intent || autoMusic
     const controller = new AbortController()
-    const run = { controller, settled: false, interrupt }
+    const run = { controller, settled: !shouldRun, interrupt }
     research.current = run
     let timer: number | undefined
-    setSnapshot({ query, investigation: freshRun() })
+    let waitStarted: number | undefined
+    setSnapshot(current => ({ query, session, investigation: {
+      ...(savedSong && !shouldRun ? savedSong : freshRun()),
+      result: savedSong?.result ?? (reuse && researchedEpoch.current
+        ? epochPreview(current, query, session) : null),
+      loadingContext: reuse && shouldRun,
+      running: shouldRun,
+    } }))
     const update = (apply: (current: Investigation) => Investigation) => {
-      setSnapshot(current => current?.query === query && !controller.signal.aborted
-        ? { query, investigation: apply(current.investigation) } : current)
+      setSnapshot(current => current?.query === query && current.session === session && !controller.signal.aborted
+        ? { query, session, investigation: apply(current.investigation) } : current)
     }
     const append = (entry: Omit<JournalEntry, 'received'>, trace?: Trace) => {
       if (controller.signal.aborted) return
       const received = Date.now()
       update(current => ({
         ...current,
-        runId: entry.run_id || current.runId,
+        runId: entry.cache_scope ? current.runId : entry.run_id || current.runId,
         entries: [...current.entries, { ...entry, received }],
         trace: trace ? [...current.trace, trace] : current.trace,
       }))
@@ -58,25 +172,27 @@ export function useInvestigation(query: ResearchQuery | null) {
       try {
         const result = await researchStream(target, controller.signal,
           run_id => {
-            update(current => ({ ...current, waiting: undefined, diagnostic: undefined }))
+            update(current => ({ ...current, waiting: undefined, diagnostic: undefined, running: true,
+              slotWaitMs: waitStarted === undefined ? 0 : Math.round(performance.now() - waitStarted) }))
             append({ run_id, event: 'research_started', status: 'running' })
           },
           event => append(event, event),
         )
         if (controller.signal.aborted) return
         run.settled = true
-        completed.current = { query: target, attempt: researchAttempt }
         append({ run_id: result.run_id, event: 'research_finished', status: result.status, elapsed_ms: result.elapsed_ms })
-        update(current => ({ ...current, result, waiting: undefined }))
+        update(current => ({ ...current, result, waiting: undefined, running: false, loadingContext: false }))
       } catch (error) {
         if (controller.signal.aborted) return
         const details = error instanceof ApiError ? error.details : undefined
         if (error instanceof ApiError && details?.status === 429 &&
             (details.code === 'RESEARCH_LIMIT' || details.code === 'RESEARCH_IN_PROGRESS') && !details.run_id) {
           const delay = retryDelays[retry]
+          waitStarted ??= performance.now()
           run.settled = delay === undefined
           const waiting = run.settled ? 'manual' : 'retrying'
-          update(current => ({ ...current, waiting, diagnostic: details.code }))
+          update(current => ({ ...current, waiting, diagnostic: details.code, running: false,
+            slotWaitMs: Math.round(performance.now() - waitStarted!) }))
           if (delay !== undefined) timer = window.setTimeout(
             () => void start(target, retry + 1), Math.max(delay, error.retryAfterMs),
           )
@@ -84,34 +200,74 @@ export function useInvestigation(query: ResearchQuery | null) {
         }
         run.settled = true
         if (details?.run_id) append({ run_id: details.run_id, event: 'error', status: 'failed', diagnostic_code: details.code })
-        update(current => ({ ...current, waiting: undefined, error: errorText(error), diagnostic: details?.code }))
+        update(current => ({ ...current, waiting: undefined, running: false, error: errorText(error), diagnostic: details?.code,
+          timing: error instanceof ApiError ? error.timing : undefined }))
       }
     }
 
     function interrupt() {
-      if (!run.settled) controller.abort()
+      if (!run.settled && !controller.signal.aborted) {
+        cancelledRuns.current++
+        controller.abort()
+      }
       window.clearTimeout(timer)
     }
     function restore(event: PageTransitionEvent) {
-      if (event.persisted && controller.signal.aborted && !run.settled) setResearchAttempt(value => value + 1)
+      if (event.persisted) {
+        setSnapshot(null)
+        setResearchAttempt(value => value + 1)
+      }
+    }
+    async function prepare(selection: ResearchQuery) {
+      if (!reuse || 'work_id' in selection) {
+        if (intent) await start(selection)
+        return
+      }
+      if (!shouldRun) {
+        run.settled = true
+        return
+      }
+
+      if (autoMusic && !('work_id' in selection)) {
+        update(current => ({
+          ...current, loadingContext: false, running: true,
+        }))
+        await start({ ...selection, part: 'music' })
+        return
+      }
+
+      update(current => ({
+        ...current, loadingContext: false, running: true,
+      }))
+      await start(selection)
     }
     window.addEventListener('pagehide', interrupt)
     window.addEventListener('pageshow', restore)
-    void start(query)
+    void prepare(query)
     return () => {
       window.removeEventListener('pagehide', interrupt)
       window.removeEventListener('pageshow', restore)
-      window.clearTimeout(timer)
+      interrupt()
       controller.abort()
     }
-  }, [query, researchAttempt])
+  }, [query, researchAttempt, reuse, session])
 
-  function retryResearch() {
-    const run = research.current
-    if (!run?.settled) return
-    run.settled = false
-    run.controller.abort()
-    setSnapshot(null)
+  useEffect(() => {
+    if (!reuse || !snapshot || snapshot.query !== query ||
+        snapshot.session !== session || !query || 'work_id' in query) return
+
+    const state = snapshot.investigation
+
+    if (query.recording_id && state.result && !state.running &&
+        !state.loadingContext && !state.waiting && !state.cancelled &&
+        !state.error && state.entries.some(entry => entry.event === 'research_finished')) {
+      songResults.current.set(query.recording_id, state)
+    }
+  }, [snapshot, query, reuse, session])
+
+  function requestResearch() {
+    if (!query || requested.current || research.current?.settled === false) return
+    requested.current = { query, session }
     setResearchAttempt(value => value + 1)
   }
 
@@ -121,10 +277,10 @@ export function useInvestigation(query: ResearchQuery | null) {
     run.interrupt()
     run.settled = true
     setSnapshot(current => {
-      if (!current || current.query !== query) return current
+      if (!current || current.query !== query || current.session !== session) return current
       const { investigation } = current
-      return { query, investigation: {
-        ...investigation, waiting: undefined, cancelled: true,
+      return { query, session, investigation: {
+        ...investigation, waiting: undefined, cancelled: true, running: false, loadingContext: false,
         entries: [...investigation.entries, {
           event: 'research_cancelled', status: 'cancelled', run_id: investigation.runId, received: Date.now(),
         }],
@@ -132,5 +288,9 @@ export function useInvestigation(query: ResearchQuery | null) {
     })
   }
 
-  return { investigation: snapshot && snapshot.query === query ? snapshot.investigation : freshRun(), retryResearch, cancelResearch }
+  const investigation = snapshot?.query === query && snapshot.session === session ? snapshot.investigation : {
+    ...freshRun(), result: reuse ? epochPreview(snapshot, query, session) : null,
+    loadingContext: false, running: false,
+  }
+  return { investigation: { ...investigation, cancelledRuns: cancelledRuns.current }, cancelResearch, requestResearch }
 }

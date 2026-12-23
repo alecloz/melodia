@@ -354,6 +354,8 @@ def test_output_limit_is_not_parsed_as_a_complete_response(mock_giga, adapter):
     mock_giga.return_value.__enter__.return_value.chat.return_value = response
     with pytest.raises(ModelCallError, match="MODEL_OUTPUT_LIMIT") as caught:
         adapter.complete(messages=[], tools=[], timeout=2, max_output_tokens=100)
-    assert caught.value.metrics.trace_fields() == {
+    fields = caught.value.metrics.trace_fields()
+    assert fields.pop("queue_ms") >= 0 and fields.pop("provider_ms") >= 0
+    assert fields == {
         "prompt_tokens": 840, "completion_tokens": 100, "finish_reason": "length",
     }

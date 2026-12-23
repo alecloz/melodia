@@ -17,6 +17,8 @@ class ModelMetrics:
     completion_tokens: int | None = None
     finish_reason: str | None = None
     provider_stage: str | None = None
+    queue_ms: int | None = None
+    provider_ms: int | None = None
 
     def trace_fields(self) -> dict:
         return {key: value for key, value in vars(self).items() if value is not None}

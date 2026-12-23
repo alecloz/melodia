@@ -1,0 +1,3907 @@
+{
+  "country_key": "RU",
+  "year": 1988,
+  "work_id": null,
+  "recording_id": "editorial-ru-1988-c2ea31d8b3c1eee6c291",
+  "country": null,
+  "run_id": "924baeef-d823-420d-bea6-fd829c877326",
+  "mode": "live",
+  "status": "partial",
+  "verification_status": "ok",
+  "recordings": [
+    {
+      "recording_id": "editorial-ru-1988-c2ea31d8b3c1eee6c291",
+      "title": "Группа крови",
+      "artist": "Кино",
+      "country_key": "RU",
+      "release_year": 1988,
+      "popularity_year": 1988,
+      "first_release_year": null,
+      "evidence_ids": [],
+      "approved_playback": null,
+      "provenance": null
+    }
+  ],
+  "published_claims": [
+    {
+      "publication_status": "verified",
+      "claim_id": "claim-1",
+      "role": "musicologist",
+      "text": "По воспоминаниям Юрия Каспаряна, Цой придумал партии баса и гитары для песни «Группа крови» самостоятельно.",
+      "recording_id": "editorial-ru-1988-c2ea31d8b3c1eee6c291",
+      "music_entity": "composition",
+      "music_category": "composition_creation",
+      "sources": [
+        {
+          "evidence_id": "ev-e5abbe3c751fdbdc4aa9",
+          "source": {
+            "source_id": "doc-268baaed6c1d058c99d26cb73008a9bdfbd1102499e8947ae3a46f2b9fbb2866",
+            "title": "«Группа Крови». Часть третья. 1987–1990. Виктор Цой. Виталий Николаевич Калгин.",
+            "url": "https://sv-scena.ru/Buki/Viktor-TSoyi.24.html"
+          }
+        },
+        {
+          "evidence_id": "ev-e176fb504d024e21439a",
+          "source": {
+            "source_id": "doc-5092e48d6eacc46644a2be73819235250367be9023c2de2debbc723e58489018",
+            "title": "Кино — Группа крови (1988) | VK",
+            "url": "https://vk.com/@rrock_ru-kino-gruppa-krovi-1988"
+          }
+        }
+      ],
+      "origin": "research"
+    },
+    {
+      "publication_status": "verified",
+      "claim_id": "claim-2",
+      "role": "musicologist",
+      "text": "По словам Наталии Разлоговой, Цой исполнил песню «Группа крови» ей ещё в январе-феврале 1987 года во время съёмок фильма «Асса» в Ялте.",
+      "recording_id": "editorial-ru-1988-c2ea31d8b3c1eee6c291",
+      "music_entity": "composition",
+      "music_category": "composition_creation",
+      "sources": [
+        {
+          "evidence_id": "ev-e5abbe3c751fdbdc4aa9",
+          "source": {
+            "source_id": "doc-268baaed6c1d058c99d26cb73008a9bdfbd1102499e8947ae3a46f2b9fbb2866",
+            "title": "«Группа Крови». Часть третья. 1987–1990. Виктор Цой. Виталий Николаевич Калгин.",
+            "url": "https://sv-scena.ru/Buki/Viktor-TSoyi.24.html"
+          }
+        }
+      ],
+      "origin": "research"
+    },
+    {
+      "publication_status": "verified",
+      "claim_id": "claim-3",
+      "role": "historian",
+      "text": "7 декабря 1988 года Михаил Горбачёв выступил на Генеральной Ассамблее ООН.",
+      "recording_id": null,
+      "music_entity": null,
+      "music_category": null,
+      "sources": [
+        {
+          "evidence_id": "kino-1988-E4",
+          "source": {
+            "source_id": "kino-1988-S4",
+            "title": "United Nations — General Assembly",
+            "url": "https://digitallibrary.un.org/record/54974/files/A_43_PV.72-EN.pdf"
+          }
+        }
+      ],
+      "origin": "research"
+    },
+    {
+      "publication_status": "verified",
+      "claim_id": "claim-4",
+      "role": "historian",
+      "text": "В марте 1988 года в газете «Правда» была напечатана статья Н. Андреевой «Не могу поступиться принципами», в которой была сформулирована позиция консервативной части партии и общества, недовольной призывами к пересмотру истории советского общества.",
+      "recording_id": null,
+      "music_entity": null,
+      "music_category": null,
+      "sources": [
+        {
+          "evidence_id": "ev-ddbe8018c3d3f13b9796",
+          "source": {
+            "source_id": "doc-6cca1ddac34dbf7b0feaa8dad1add1f338d3a7e9d5c622bb27ab1b0e50a6e046",
+            "title": "Советский Союз в годы \"перестройки\" (1985-1991). «Перестройка» в общественно-политической жизни",
+            "url": "https://aleho.narod.ru/book2/ch27.htm"
+          }
+        }
+      ],
+      "origin": "research"
+    },
+    {
+      "publication_status": "verified",
+      "claim_id": "claim-5",
+      "role": "historian",
+      "text": "В июне-июле 1988 года состоялась XIX партийная конференция КПСС, на которой Михаил Горбачёв подчеркнул необходимость проведения реформы политической системы для уничтожения командно-административной системы.",
+      "recording_id": null,
+      "music_entity": null,
+      "music_category": null,
+      "sources": [
+        {
+          "evidence_id": "ev-ddbe8018c3d3f13b9796",
+          "source": {
+            "source_id": "doc-6cca1ddac34dbf7b0feaa8dad1add1f338d3a7e9d5c622bb27ab1b0e50a6e046",
+            "title": "Советский Союз в годы \"перестройки\" (1985-1991). «Перестройка» в общественно-политической жизни",
+            "url": "https://aleho.narod.ru/book2/ch27.htm"
+          }
+        }
+      ],
+      "origin": "research"
+    },
+    {
+      "publication_status": "verified",
+      "claim_id": "claim-6",
+      "role": "historian",
+      "text": "В декабре 1988 года внеочередная сессия Верховного Совета СССР внесла предложения XIX партийной конференции в Закон «Об изменениях и дополнениях Конституции СССР».",
+      "recording_id": null,
+      "music_entity": null,
+      "music_category": null,
+      "sources": [
+        {
+          "evidence_id": "ev-ddbe8018c3d3f13b9796",
+          "source": {
+            "source_id": "doc-6cca1ddac34dbf7b0feaa8dad1add1f338d3a7e9d5c622bb27ab1b0e50a6e046",
+            "title": "Советский Союз в годы \"перестройки\" (1985-1991). «Перестройка» в общественно-политической жизни",
+            "url": "https://aleho.narod.ru/book2/ch27.htm"
+          }
+        }
+      ],
+      "origin": "research"
+    },
+    {
+      "publication_status": "verified",
+      "claim_id": "claim-7",
+      "role": "historian",
+      "text": "В июне 1988 года состоялся старт космического корабля «Союз ТМ-5» с международным экипажем, а в августе — запуск корабля «Союз ТМ-6» с международным экипажем.",
+      "recording_id": null,
+      "music_entity": null,
+      "music_category": null,
+      "sources": [
+        {
+          "evidence_id": "ev-c5495ad60e636073a1d7",
+          "source": {
+            "source_id": "doc-1a66dc745d48acfd8acf5036b84889f3ed7f7003a3faab11baf37311ca5ac07a",
+            "title": "1988 год в СССР",
+            "url": "https://ru.wikipedia.org/wiki/1988_%D0%B3%D0%BE%D0%B4_%D0%B2_%D0%A1%D0%A1%D0%A1%D0%A0"
+          }
+        }
+      ],
+      "origin": "research"
+    },
+    {
+      "publication_status": "verified",
+      "claim_id": "claim-8",
+      "role": "cultural_expert",
+      "text": "В 1988 году в СССР прокатывали меньше фильмов, чем в предыдущие годы, и доля зрителей, посещавших кинотеатры, значительно снизилась.",
+      "recording_id": null,
+      "music_entity": null,
+      "music_category": null,
+      "sources": [
+        {
+          "evidence_id": "ev-ac9def2b4508c4ba6cb7",
+          "source": {
+            "source_id": "doc-1f364e5f52497ae559340acd61758c706824decae361d856effcd6ca9cc7098f",
+            "title": "Список лидеров советского кинопроката",
+            "url": "https://ru.wikipedia.org/wiki/%D0%A1%D0%BF%D0%B8%D1%81%D0%BE%D0%BA_%D0%BB%D0%B8%D0%B4%D0%B5%D1%80%D0%BE%D0%B2_%D1%81%D0%BE%D0%B2%D0%B5%D1%82%D1%81%D0%BA%D0%BE%D0%B3%D0%BE_%D0%BA%D0%B8%D0%BD%D0%BE%D0%BF%D1%80%D0%BE%D0%BA%D0%B0%D1%82%D0%B0"
+          }
+        },
+        {
+          "evidence_id": "ev-b3edd6371df468c02ed9",
+          "source": {
+            "source_id": "doc-837a75cf4c32ffcbcf1e6ed788b56c90f731032507e15c69908ff7ce4308768e",
+            "title": "Статистические данные посещаемости советских фильмов: 1950-1990",
+            "url": "https://www.mediagram.ru/netcat_files/108/110/h_45cc78124066ef913d3e9b37e68c73d2"
+          }
+        }
+      ],
+      "origin": "research"
+    },
+    {
+      "publication_status": "verified",
+      "claim_id": "claim-9",
+      "role": "cultural_expert",
+      "text": "Фильм «Кинг-Конг жив» (1986) американского производства собрал в прокате СССР 55,2 миллиона зрителей в 1988 году.",
+      "recording_id": null,
+      "music_entity": null,
+      "music_category": null,
+      "sources": [
+        {
+          "evidence_id": "ev-ac9def2b4508c4ba6cb7",
+          "source": {
+            "source_id": "doc-1f364e5f52497ae559340acd61758c706824decae361d856effcd6ca9cc7098f",
+            "title": "Список лидеров советского кинопроката",
+            "url": "https://ru.wikipedia.org/wiki/%D0%A1%D0%BF%D0%B8%D1%81%D0%BE%D0%BA_%D0%BB%D0%B8%D0%B4%D0%B5%D1%80%D0%BE%D0%B2_%D1%81%D0%BE%D0%B2%D0%B5%D1%82%D1%81%D0%BA%D0%BE%D0%B3%D0%BE_%D0%BA%D0%B8%D0%BD%D0%BE%D0%BF%D1%80%D0%BE%D0%BA%D0%B0%D1%82%D0%B0"
+          }
+        }
+      ],
+      "origin": "research"
+    },
+    {
+      "publication_status": "verified",
+      "claim_id": "claim-10",
+      "role": "economist",
+      "text": "В 1988 году Госплан СССР допустил просчет в балансе денежных доходов и расходов населения, предполагая высокий приток вкладов в сберегательные кассы по ряду республик.",
+      "recording_id": null,
+      "music_entity": null,
+      "music_category": null,
+      "sources": [
+        {
+          "evidence_id": "ev-401be8fa682ebf8181c0",
+          "source": {
+            "source_id": "doc-13e03925e7967b8f35145e2e735494b537223e385f0c247bcd9a8910e2628cfc",
+            "title": "zak2676-cb.indd",
+            "url": "https://cbr.ru/Content/Document/File/48222/ArchivalFonds_012.pdf"
+          }
+        }
+      ],
+      "origin": "research"
+    },
+    {
+      "publication_status": "verified",
+      "claim_id": "claim-11",
+      "role": "economist",
+      "text": "При разработке плана на 1989 год Госплан СССР допустил еще больший просчет, предполагая прирост доходов населения всего на 1,4% по сравнению с 1988 годом, что было признано нереальным.",
+      "recording_id": null,
+      "music_entity": null,
+      "music_category": null,
+      "sources": [
+        {
+          "evidence_id": "ev-401be8fa682ebf8181c0",
+          "source": {
+            "source_id": "doc-13e03925e7967b8f35145e2e735494b537223e385f0c247bcd9a8910e2628cfc",
+            "title": "zak2676-cb.indd",
+            "url": "https://cbr.ru/Content/Document/File/48222/ArchivalFonds_012.pdf"
+          }
+        }
+      ],
+      "origin": "research"
+    },
+    {
+      "publication_status": "verified",
+      "claim_id": "claim-12",
+      "role": "political_scientist",
+      "text": "В 1988 году Михаил Горбачёв выступил с идеей конституционной реформы и альтернативных выборов на XIX партконференции.",
+      "recording_id": null,
+      "music_entity": null,
+      "music_category": null,
+      "sources": [
+        {
+          "evidence_id": "ev-2ccccc7f9e5560e977a9",
+          "source": {
+            "source_id": "doc-f2667db685f8280c8c1d8e6abfda2f6cff2d1c2b89cceb17f2cdf96925db3473",
+            "title": "СССР, 1989-й: рождение парламента - BBC News Русская служба",
+            "url": "https://www.bbc.com/russian/russia/2009/05/090522_ussr_first_congress"
+          }
+        }
+      ],
+      "origin": "research"
+    },
+    {
+      "publication_status": "verified",
+      "claim_id": "claim-13",
+      "role": "political_scientist",
+      "text": "Совет Министров СССР принял ряд мер по увеличению производства товаров народного потребления и улучшению торгового обслуживания населения.",
+      "recording_id": null,
+      "music_entity": null,
+      "music_category": null,
+      "sources": [
+        {
+          "evidence_id": "ev-d986286d798c2d478301",
+          "source": {
+            "source_id": "doc-cbe425970d8b2bc2f23b4762d6303b6d49624e8da674e0259e83e07937fb2213",
+            "title": "1988",
+            "url": "https://www.gorby.ru/archival/vnutrpolitika/post_2612"
+          }
+        }
+      ],
+      "origin": "research"
+    },
+    {
+      "publication_status": "verified",
+      "claim_id": "claim-14",
+      "role": "political_scientist",
+      "text": "Президиум Верховного Совета СССР признал не соответствующими Конституции законы Эстонской ССР о государственном суверенитете.",
+      "recording_id": null,
+      "music_entity": null,
+      "music_category": null,
+      "sources": [
+        {
+          "evidence_id": "ev-d986286d798c2d478301",
+          "source": {
+            "source_id": "doc-cbe425970d8b2bc2f23b4762d6303b6d49624e8da674e0259e83e07937fb2213",
+            "title": "1988",
+            "url": "https://www.gorby.ru/archival/vnutrpolitika/post_2612"
+          }
+        },
+        {
+          "evidence_id": "ev-8377f8eb1cf2aa71ce3f",
+          "source": {
+            "source_id": "doc-f92f7c4ac6263a0326b2caa7e9390b91301bf877c941ce9c74af3732bc68b7e9",
+            "title": "Перестройка",
+            "url": "https://ru.wikipedia.org/wiki/%D0%9F%D0%B5%D1%80%D0%B5%D1%81%D1%82%D1%80%D0%BE%D0%B9%D0%BA%D0%B0_%D0%B2_%D0%A1%D0%A1%D0%A1%D0%A0"
+          }
+        }
+      ],
+      "origin": "research"
+    },
+    {
+      "publication_status": "verified",
+      "claim_id": "claim-15",
+      "role": "political_scientist",
+      "text": "В марте 1988 года ЦК КПСС и Совет Министров СССР пытались урегулировать межнациональные конфликты в Нагорном Карабахе, но их меры не привели к стабилизации ситуации.",
+      "recording_id": null,
+      "music_entity": null,
+      "music_category": null,
+      "sources": [
+        {
+          "evidence_id": "ev-8377f8eb1cf2aa71ce3f",
+          "source": {
+            "source_id": "doc-f92f7c4ac6263a0326b2caa7e9390b91301bf877c941ce9c74af3732bc68b7e9",
+            "title": "Перестройка",
+            "url": "https://ru.wikipedia.org/wiki/%D0%9F%D0%B5%D1%80%D0%B5%D1%81%D1%82%D1%80%D0%BE%D0%B9%D0%BA%D0%B0_%D0%B2_%D0%A1%D0%A1%D0%A1%D0%A0"
+          }
+        }
+      ],
+      "origin": "research"
+    },
+    {
+      "publication_status": "verified",
+      "claim_id": "claim-16",
+      "role": "political_scientist",
+      "text": "Постановление Совета Министров СССР от 2 декабря 1988 года касалось социально-экономического развития Нагорно-Карабахской автономной области.",
+      "recording_id": null,
+      "music_entity": null,
+      "music_category": null,
+      "sources": [
+        {
+          "evidence_id": "ev-8377f8eb1cf2aa71ce3f",
+          "source": {
+            "source_id": "doc-f92f7c4ac6263a0326b2caa7e9390b91301bf877c941ce9c74af3732bc68b7e9",
+            "title": "Перестройка",
+            "url": "https://ru.wikipedia.org/wiki/%D0%9F%D0%B5%D1%80%D0%B5%D1%81%D1%82%D1%80%D0%BE%D0%B9%D0%BA%D0%B0_%D0%B2_%D0%A1%D0%A1%D0%A1%D0%A0"
+          }
+        }
+      ],
+      "origin": "research"
+    }
+  ],
+  "agents": [
+    {
+      "role": "musicologist",
+      "status": "partial",
+      "diagnostic_code": null,
+      "model_calls": 3,
+      "tool_calls": 1,
+      "source_count": 5,
+      "published_words": 37,
+      "task": "Исследуйте выбранную композицию и её исполнителя: авторство, историю сочинения, аранжировку и запись, жанр, звучание, премьеру, выпуск, восприятие критиками и слушателями, популярность и влияние.",
+      "search_queries": [
+        "Кино \"Группа крови\" история создания автор запись интервью",
+        "Кино \"Группа крови\" продюсер аранжировка воспоминания"
+      ],
+      "found_documents": 10,
+      "discovered_urls": [
+        "https://daily.afisha.ru/music/16589-ya-uveren-chto-byl-pervym-fanatom-kino-kto-zapisal-albom-gruppa-krovi/",
+        "https://fantlab.ru/work311283",
+        "https://filmcommission.ru/novosti/gruppa-krovi-istoriya-detskoj-sily-i-nadezhdy-na-ekrane-s-8-maya",
+        "https://reproduktor.net/kino/pesnja-gruppa-krovi",
+        "https://ru.wikipedia.org/wiki/%D0%93%D1%80%D1%83%D0%BF%D0%BF%D0%B0_%D0%BA%D1%80%D0%BE%D0%B2%D0%B8_(%D0%BF%D0%B5%D1%81%D0%BD%D1%8F)",
+        "https://specialradio.ru/art/id304/",
+        "https://sv-scena.ru/Buki/Viktor-TSoyi.24.html",
+        "https://vk.com/@rrock_ru-kino-gruppa-krovi-1988",
+        "https://www.rockfm.ru/letopis/29",
+        "https://www.youtube.com/watch?v=0Knv7qvcR6o"
+      ],
+      "received_urls": [
+        "https://daily.afisha.ru/music/16589-ya-uveren-chto-byl-pervym-fanatom-kino-kto-zapisal-albom-gruppa-krovi/",
+        "https://fantlab.ru/work311283",
+        "https://filmcommission.ru/novosti/gruppa-krovi-istoriya-detskoj-sily-i-nadezhdy-na-ekrane-s-8-maya",
+        "https://reproduktor.net/kino/pesnja-gruppa-krovi",
+        "https://ru.wikipedia.org/wiki/%D0%93%D1%80%D1%83%D0%BF%D0%BF%D0%B0_%D0%BA%D1%80%D0%BE%D0%B2%D0%B8_(%D0%BF%D0%B5%D1%81%D0%BD%D1%8F)",
+        "https://specialradio.ru/art/id304/",
+        "https://sv-scena.ru/Buki/Viktor-TSoyi.24.html",
+        "https://vk.com/@rrock_ru-kino-gruppa-krovi-1988",
+        "https://www.rockfm.ru/letopis/29",
+        "https://www.youtube.com/watch?v=0Knv7qvcR6o"
+      ],
+      "source_issues": {
+        "https://filmcommission.ru/novosti/gruppa-krovi-istoriya-detskoj-sily-i-nadezhdy-na-ekrane-s-8-maya": "IRRELEVANT_OR_EMPTY",
+        "https://fantlab.ru/work311283": "IRRELEVANT_OR_EMPTY",
+        "https://www.youtube.com/watch?v=0Knv7qvcR6o": "IRRELEVANT_OR_EMPTY",
+        "https://specialradio.ru/art/id304/": "IRRELEVANT_OR_EMPTY",
+        "https://daily.afisha.ru/music/16589-ya-uveren-chto-byl-pervym-fanatom-kino-kto-zapisal-albom-gruppa-krovi/": "IRRELEVANT_OR_EMPTY"
+      },
+      "search_coverage": [
+        "authorship",
+        "creation",
+        "impact",
+        "recording",
+        "release"
+      ],
+      "provider_counts": {},
+      "missing_topics": [],
+      "search_stop_reason": "COVERED",
+      "search_providers": [
+        "exa",
+        "tavily"
+      ],
+      "external_search_calls": 0,
+      "fallback_reason": null,
+      "evidence_cache": "miss",
+      "search_cache": "hit",
+      "saved_evidence": 0,
+      "search_ms": 329,
+      "original_run_id": null,
+      "original_metrics": {},
+      "fragment_count": 18,
+      "refinement_reason": null,
+      "refinement_added": 0,
+      "search_shortfall": null,
+      "duplicate_count": 0,
+      "creation_words": 37,
+      "quality_codes": [
+        "SONG_CREATION_INCOMPLETE",
+        "COVERAGE_TOO_SHORT"
+      ],
+      "formed_claims": 2,
+      "published_claims": 2,
+      "blocked_claims": 0,
+      "publication_diagnostic": "SONG_CREATION_INCOMPLETE",
+      "origin": "research"
+    },
+    {
+      "role": "historian",
+      "status": "ok",
+      "diagnostic_code": null,
+      "model_calls": 2,
+      "tool_calls": 1,
+      "source_count": 4,
+      "published_words": 113,
+      "task": "Исследуйте ключевые события года, изменения в обществе, повседневность и достижения науки и техники. Покажите масштаб, содержание перемен, предпосылки и последствия для людей. Оставьте договоры и борьбу за власть политологу.",
+      "search_queries": [
+        "СССР 1988 общество главные события"
+      ],
+      "found_documents": 5,
+      "discovered_urls": [
+        "https://aleho.narod.ru/book2/ch27.htm",
+        "https://ru.wikipedia.org/wiki/1988_%D0%B3%D0%BE%D0%B4_%D0%B2_%D0%A1%D0%A1%D0%A1%D0%A0",
+        "https://www.bbc.com/russian/specials/ussr/1988.stm",
+        "https://www.gorby.ru/archival/vnutrpolitika/post_2612",
+        "https://www.ru-90.ru/chronicle/1988"
+      ],
+      "received_urls": [
+        "https://aleho.narod.ru/book2/ch27.htm",
+        "https://ru.wikipedia.org/wiki/1988_%D0%B3%D0%BE%D0%B4_%D0%B2_%D0%A1%D0%A1%D0%A1%D0%A0",
+        "https://www.bbc.com/russian/specials/ussr/1988.stm",
+        "https://www.gorby.ru/archival/vnutrpolitika/post_2612",
+        "https://www.ru-90.ru/chronicle/1988"
+      ],
+      "source_issues": {
+        "https://www.bbc.com/russian/specials/ussr/1988.stm": "IRRELEVANT_OR_EMPTY",
+        "https://www.ru-90.ru/chronicle/1988": "IRRELEVANT_OR_EMPTY"
+      },
+      "search_coverage": [
+        "events",
+        "everyday",
+        "science",
+        "society"
+      ],
+      "provider_counts": {},
+      "missing_topics": [],
+      "search_stop_reason": "COVERED",
+      "search_providers": [
+        "exa"
+      ],
+      "external_search_calls": 0,
+      "fallback_reason": null,
+      "evidence_cache": "miss",
+      "search_cache": "hit",
+      "saved_evidence": 0,
+      "search_ms": 438,
+      "original_run_id": null,
+      "original_metrics": {},
+      "fragment_count": 11,
+      "refinement_reason": null,
+      "refinement_added": 0,
+      "search_shortfall": null,
+      "duplicate_count": 0,
+      "creation_words": 0,
+      "quality_codes": [],
+      "formed_claims": 5,
+      "published_claims": 5,
+      "blocked_claims": 0,
+      "publication_diagnostic": null,
+      "origin": "research"
+    },
+    {
+      "role": "cultural_expert",
+      "status": "partial",
+      "diagnostic_code": null,
+      "model_calls": 2,
+      "tool_calls": 1,
+      "source_count": 2,
+      "published_words": 35,
+      "task": "Исследуйте значимые фильмы, театр, литературу, искусство, молодёжную и массовую культуру. Через премьеры, фестивали, телевидение, моду и досуг покажите, что выбирала публика. Избегайте некрологов, служебных перестановок и пересказа истории песни.",
+      "search_queries": [
+        "СССР 1988 популярные фильмы культура"
+      ],
+      "found_documents": 5,
+      "discovered_urls": [
+        "https://ru.wikipedia.org/wiki/%D0%A1%D0%BF%D0%B8%D1%81%D0%BE%D0%BA_%D0%BB%D0%B8%D0%B4%D0%B5%D1%80%D0%BE%D0%B2_%D1%81%D0%BE%D0%B2%D0%B5%D1%82%D1%81%D0%BA%D0%BE%D0%B3%D0%BE_%D0%BA%D0%B8%D0%BD%D0%BE%D0%BF%D1%80%D0%BE%D0%BA%D0%B0%D1%82%D0%B0",
+        "https://www.afisha.ru/selection/17-kultovyh-perestroechnyh-filmov/",
+        "https://www.mediagram.ru/netcat_files/108/110/h_45cc78124066ef913d3e9b37e68c73d2",
+        "https://www.timeout.ru/feature/5-filmov-perioda-perestrojki",
+        "https://yablor.ru/blogs/topovaya-dyujina-sovetskogo-kinopro/6481567"
+      ],
+      "received_urls": [
+        "https://ru.wikipedia.org/wiki/%D0%A1%D0%BF%D0%B8%D1%81%D0%BE%D0%BA_%D0%BB%D0%B8%D0%B4%D0%B5%D1%80%D0%BE%D0%B2_%D1%81%D0%BE%D0%B2%D0%B5%D1%82%D1%81%D0%BA%D0%BE%D0%B3%D0%BE_%D0%BA%D0%B8%D0%BD%D0%BE%D0%BF%D1%80%D0%BE%D0%BA%D0%B0%D1%82%D0%B0",
+        "https://www.afisha.ru/selection/17-kultovyh-perestroechnyh-filmov/",
+        "https://www.mediagram.ru/netcat_files/108/110/h_45cc78124066ef913d3e9b37e68c73d2",
+        "https://www.timeout.ru/feature/5-filmov-perioda-perestrojki",
+        "https://yablor.ru/blogs/topovaya-dyujina-sovetskogo-kinopro/6481567"
+      ],
+      "source_issues": {
+        "https://www.afisha.ru/selection/17-kultovyh-perestroechnyh-filmov/": "IRRELEVANT_OR_EMPTY",
+        "https://yablor.ru/blogs/topovaya-dyujina-sovetskogo-kinopro/6481567": "IRRELEVANT_OR_EMPTY",
+        "https://www.timeout.ru/feature/5-filmov-perioda-perestrojki": "IRRELEVANT_OR_EMPTY"
+      },
+      "search_coverage": [
+        "screen"
+      ],
+      "provider_counts": {},
+      "missing_topics": [
+        "arts",
+        "youth",
+        "leisure"
+      ],
+      "search_stop_reason": "LOCAL_ONLY",
+      "search_providers": [
+        "exa"
+      ],
+      "external_search_calls": 0,
+      "fallback_reason": null,
+      "evidence_cache": "miss",
+      "search_cache": "hit",
+      "saved_evidence": 0,
+      "search_ms": 218,
+      "original_run_id": null,
+      "original_metrics": {},
+      "fragment_count": 3,
+      "refinement_reason": null,
+      "refinement_added": 0,
+      "search_shortfall": "INSUFFICIENT_EVIDENCE",
+      "duplicate_count": 0,
+      "creation_words": 0,
+      "quality_codes": [
+        "COVERAGE_TOO_SHORT"
+      ],
+      "formed_claims": 3,
+      "published_claims": 2,
+      "blocked_claims": 1,
+      "publication_diagnostic": "COVERAGE_TOO_SHORT",
+      "origin": "research"
+    },
+    {
+      "role": "economist",
+      "status": "partial",
+      "diagnostic_code": null,
+      "model_calls": 2,
+      "tool_calls": 1,
+      "source_count": 1,
+      "published_words": 52,
+      "task": "Исследуйте хозяйственную ситуацию, реформы, занятость, доходы, цены и уровень жизни. Покажите доступность товаров и покупательную способность, когда есть прямые данные. Уточняйте валюту, единицы, месяц или год, реальный или номинальный показатель, отличайте прогноз от результата, официальную статистику от оценок.",
+      "search_queries": [
+        "СССР 1988 экономика цены"
+      ],
+      "found_documents": 4,
+      "discovered_urls": [
+        "https://archive.aif.ru/archive/1649321",
+        "https://cbr.ru/Content/Document/File/48222/ArchivalFonds_012.pdf",
+        "https://m-economy.ru/art.php?nArtId=6522",
+        "https://www.istmat.org/node/20555"
+      ],
+      "received_urls": [
+        "https://archive.aif.ru/archive/1649321",
+        "https://cbr.ru/Content/Document/File/48222/ArchivalFonds_012.pdf",
+        "https://m-economy.ru/art.php?nArtId=6522",
+        "https://www.istmat.org/node/20555"
+      ],
+      "source_issues": {
+        "https://www.istmat.org/node/20555": "IRRELEVANT_OR_EMPTY",
+        "https://archive.aif.ru/archive/1649321": "IRRELEVANT_OR_EMPTY",
+        "https://m-economy.ru/art.php?nArtId=6522": "IRRELEVANT_OR_EMPTY"
+      },
+      "search_coverage": [
+        "income",
+        "prices"
+      ],
+      "provider_counts": {},
+      "missing_topics": [
+        "growth",
+        "living"
+      ],
+      "search_stop_reason": "LOCAL_ONLY",
+      "search_providers": [
+        "exa"
+      ],
+      "external_search_calls": 0,
+      "fallback_reason": null,
+      "evidence_cache": "miss",
+      "search_cache": "hit",
+      "saved_evidence": 0,
+      "search_ms": 359,
+      "original_run_id": null,
+      "original_metrics": {},
+      "fragment_count": 4,
+      "refinement_reason": null,
+      "refinement_added": 0,
+      "search_shortfall": "INSUFFICIENT_EVIDENCE",
+      "duplicate_count": 0,
+      "creation_words": 0,
+      "quality_codes": [
+        "COVERAGE_TOO_SHORT",
+        "INSUFFICIENT_SOURCE_DIVERSITY"
+      ],
+      "formed_claims": 3,
+      "published_claims": 2,
+      "blocked_claims": 1,
+      "publication_diagnostic": "COVERAGE_TOO_SHORT",
+      "origin": "research"
+    },
+    {
+      "role": "political_scientist",
+      "status": "ok",
+      "diagnostic_code": null,
+      "model_calls": 2,
+      "tool_calls": 1,
+      "source_count": 3,
+      "published_words": 87,
+      "task": "Исследуйте руководство страны, внутренние реформы, выборы, международные отношения и дипломатию. Нейтрально опишите содержание решений. Различайте инициатора, подписанта, сторону, гаранта, посредника, наблюдателя и затронутое государство. Сохраняйте даты и юрисдикции.",
+      "search_queries": [
+        "СССР 1988 политика правительство"
+      ],
+      "found_documents": 5,
+      "discovered_urls": [
+        "https://cyberleninka.ru/article/n/konstitutsionnaya-reforma-1988-g-i-ee-vliyanie-na-transformatsiyu-politicheskoy-sistemy-sssr",
+        "https://ru.wikipedia.org/wiki/%D0%9F%D0%B5%D1%80%D0%B5%D1%81%D1%82%D1%80%D0%BE%D0%B9%D0%BA%D0%B0_%D0%B2_%D0%A1%D0%A1%D0%A1%D0%A0",
+        "https://ru.wikipedia.org/wiki/1988_%D0%B3%D0%BE%D0%B4_%D0%B2_%D0%A1%D0%A1%D0%A1%D0%A0",
+        "https://www.bbc.com/russian/russia/2009/05/090522_ussr_first_congress",
+        "https://www.gorby.ru/archival/vnutrpolitika/post_2612"
+      ],
+      "received_urls": [
+        "https://cyberleninka.ru/article/n/konstitutsionnaya-reforma-1988-g-i-ee-vliyanie-na-transformatsiyu-politicheskoy-sistemy-sssr",
+        "https://ru.wikipedia.org/wiki/%D0%9F%D0%B5%D1%80%D0%B5%D1%81%D1%82%D1%80%D0%BE%D0%B9%D0%BA%D0%B0_%D0%B2_%D0%A1%D0%A1%D0%A1%D0%A0",
+        "https://ru.wikipedia.org/wiki/1988_%D0%B3%D0%BE%D0%B4_%D0%B2_%D0%A1%D0%A1%D0%A1%D0%A0",
+        "https://www.bbc.com/russian/russia/2009/05/090522_ussr_first_congress",
+        "https://www.gorby.ru/archival/vnutrpolitika/post_2612"
+      ],
+      "source_issues": {
+        "https://ru.wikipedia.org/wiki/1988_%D0%B3%D0%BE%D0%B4_%D0%B2_%D0%A1%D0%A1%D0%A1%D0%A0": "IRRELEVANT_OR_EMPTY",
+        "https://cyberleninka.ru/article/n/konstitutsionnaya-reforma-1988-g-i-ee-vliyanie-na-transformatsiyu-politicheskoy-sistemy-sssr": "IRRELEVANT_OR_EMPTY"
+      },
+      "search_coverage": [
+        "decisions",
+        "reforms"
+      ],
+      "provider_counts": {},
+      "missing_topics": [
+        "international",
+        "diplomacy"
+      ],
+      "search_stop_reason": "COVERED",
+      "search_providers": [
+        "exa"
+      ],
+      "external_search_calls": 0,
+      "fallback_reason": null,
+      "evidence_cache": "miss",
+      "search_cache": "hit",
+      "saved_evidence": 0,
+      "search_ms": 515,
+      "original_run_id": null,
+      "original_metrics": {},
+      "fragment_count": 9,
+      "refinement_reason": null,
+      "refinement_added": 0,
+      "search_shortfall": null,
+      "duplicate_count": 0,
+      "creation_words": 0,
+      "quality_codes": [],
+      "formed_claims": 6,
+      "published_claims": 5,
+      "blocked_claims": 1,
+      "publication_diagnostic": null,
+      "origin": "research"
+    }
+  ],
+  "agent_trace": [
+    {
+      "run_id": "924baeef-d823-420d-bea6-fd829c877326",
+      "role": "musicologist",
+      "event": "agent_started",
+      "status": "running",
+      "elapsed_ms": 0,
+      "run_elapsed_ms": 15,
+      "call_count": 0,
+      "diagnostic_code": null,
+      "tool": null,
+      "prompt_tokens": null,
+      "completion_tokens": null,
+      "finish_reason": null,
+      "provider_stage": null,
+      "cache_scope": null,
+      "category_role": null,
+      "claims": null,
+      "research_ms": null,
+      "verification_ms": null,
+      "queue_ms": null,
+      "provider_ms": null
+    },
+    {
+      "run_id": "924baeef-d823-420d-bea6-fd829c877326",
+      "role": "historian",
+      "event": "agent_started",
+      "status": "running",
+      "elapsed_ms": 0,
+      "run_elapsed_ms": 15,
+      "call_count": 0,
+      "diagnostic_code": null,
+      "tool": null,
+      "prompt_tokens": null,
+      "completion_tokens": null,
+      "finish_reason": null,
+      "provider_stage": null,
+      "cache_scope": null,
+      "category_role": null,
+      "claims": null,
+      "research_ms": null,
+      "verification_ms": null,
+      "queue_ms": null,
+      "provider_ms": null
+    },
+    {
+      "run_id": "924baeef-d823-420d-bea6-fd829c877326",
+      "role": "musicologist",
+      "event": "source_finished",
+      "status": "ok",
+      "elapsed_ms": 344,
+      "run_elapsed_ms": 359,
+      "call_count": 0,
+      "diagnostic_code": null,
+      "tool": null,
+      "prompt_tokens": null,
+      "completion_tokens": null,
+      "finish_reason": null,
+      "provider_stage": null,
+      "cache_scope": null,
+      "category_role": null,
+      "claims": null,
+      "research_ms": null,
+      "verification_ms": null,
+      "queue_ms": null,
+      "provider_ms": null
+    },
+    {
+      "run_id": "924baeef-d823-420d-bea6-fd829c877326",
+      "role": "musicologist",
+      "event": "model_started",
+      "status": "running",
+      "elapsed_ms": 78,
+      "run_elapsed_ms": 437,
+      "call_count": 1,
+      "diagnostic_code": null,
+      "tool": null,
+      "prompt_tokens": null,
+      "completion_tokens": null,
+      "finish_reason": null,
+      "provider_stage": null,
+      "cache_scope": null,
+      "category_role": null,
+      "claims": null,
+      "research_ms": null,
+      "verification_ms": null,
+      "queue_ms": null,
+      "provider_ms": null
+    },
+    {
+      "run_id": "924baeef-d823-420d-bea6-fd829c877326",
+      "role": "historian",
+      "event": "source_finished",
+      "status": "ok",
+      "elapsed_ms": 438,
+      "run_elapsed_ms": 453,
+      "call_count": 0,
+      "diagnostic_code": null,
+      "tool": null,
+      "prompt_tokens": null,
+      "completion_tokens": null,
+      "finish_reason": null,
+      "provider_stage": null,
+      "cache_scope": null,
+      "category_role": null,
+      "claims": null,
+      "research_ms": null,
+      "verification_ms": null,
+      "queue_ms": null,
+      "provider_ms": null
+    },
+    {
+      "run_id": "924baeef-d823-420d-bea6-fd829c877326",
+      "role": "historian",
+      "event": "model_started",
+      "status": "running",
+      "elapsed_ms": 0,
+      "run_elapsed_ms": 453,
+      "call_count": 1,
+      "diagnostic_code": null,
+      "tool": null,
+      "prompt_tokens": null,
+      "completion_tokens": null,
+      "finish_reason": null,
+      "provider_stage": null,
+      "cache_scope": null,
+      "category_role": null,
+      "claims": null,
+      "research_ms": null,
+      "verification_ms": null,
+      "queue_ms": null,
+      "provider_ms": null
+    },
+    {
+      "run_id": "924baeef-d823-420d-bea6-fd829c877326",
+      "role": "musicologist",
+      "event": "model_finished",
+      "status": "ok",
+      "elapsed_ms": 1766,
+      "run_elapsed_ms": 2125,
+      "call_count": 1,
+      "diagnostic_code": null,
+      "tool": null,
+      "prompt_tokens": 363,
+      "completion_tokens": 46,
+      "finish_reason": "function_call",
+      "provider_stage": null,
+      "cache_scope": null,
+      "category_role": null,
+      "claims": null,
+      "research_ms": null,
+      "verification_ms": null,
+      "queue_ms": 0,
+      "provider_ms": 1688
+    },
+    {
+      "run_id": "924baeef-d823-420d-bea6-fd829c877326",
+      "role": "musicologist",
+      "event": "tool_started",
+      "status": "running",
+      "elapsed_ms": 1766,
+      "run_elapsed_ms": 2125,
+      "call_count": 1,
+      "diagnostic_code": null,
+      "tool": "search_catalog",
+      "prompt_tokens": null,
+      "completion_tokens": null,
+      "finish_reason": null,
+      "provider_stage": null,
+      "cache_scope": null,
+      "category_role": null,
+      "claims": null,
+      "research_ms": null,
+      "verification_ms": null,
+      "queue_ms": null,
+      "provider_ms": null
+    },
+    {
+      "run_id": "924baeef-d823-420d-bea6-fd829c877326",
+      "role": "musicologist",
+      "event": "tool_finished",
+      "status": "ok",
+      "elapsed_ms": 1766,
+      "run_elapsed_ms": 2125,
+      "call_count": 1,
+      "diagnostic_code": null,
+      "tool": "search_catalog",
+      "prompt_tokens": null,
+      "completion_tokens": null,
+      "finish_reason": null,
+      "provider_stage": null,
+      "cache_scope": null,
+      "category_role": null,
+      "claims": null,
+      "research_ms": null,
+      "verification_ms": null,
+      "queue_ms": null,
+      "provider_ms": null
+    },
+    {
+      "run_id": "924baeef-d823-420d-bea6-fd829c877326",
+      "role": "musicologist",
+      "event": "model_started",
+      "status": "running",
+      "elapsed_ms": 1766,
+      "run_elapsed_ms": 2125,
+      "call_count": 2,
+      "diagnostic_code": null,
+      "tool": null,
+      "prompt_tokens": null,
+      "completion_tokens": null,
+      "finish_reason": null,
+      "provider_stage": null,
+      "cache_scope": null,
+      "category_role": null,
+      "claims": null,
+      "research_ms": null,
+      "verification_ms": null,
+      "queue_ms": null,
+      "provider_ms": null
+    },
+    {
+      "run_id": "924baeef-d823-420d-bea6-fd829c877326",
+      "role": "musicologist",
+      "event": "model_finished",
+      "status": "ok",
+      "elapsed_ms": 5219,
+      "run_elapsed_ms": 5578,
+      "call_count": 2,
+      "diagnostic_code": null,
+      "tool": null,
+      "prompt_tokens": 1618,
+      "completion_tokens": 406,
+      "finish_reason": "function_call",
+      "provider_stage": null,
+      "cache_scope": null,
+      "category_role": null,
+      "claims": null,
+      "research_ms": null,
+      "verification_ms": null,
+      "queue_ms": 0,
+      "provider_ms": 3453
+    },
+    {
+      "run_id": "924baeef-d823-420d-bea6-fd829c877326",
+      "role": "musicologist",
+      "event": "agent_preparing",
+      "status": "running",
+      "elapsed_ms": 5219,
+      "run_elapsed_ms": 5578,
+      "call_count": 2,
+      "diagnostic_code": null,
+      "tool": null,
+      "prompt_tokens": null,
+      "completion_tokens": null,
+      "finish_reason": null,
+      "provider_stage": null,
+      "cache_scope": null,
+      "category_role": null,
+      "claims": null,
+      "research_ms": null,
+      "verification_ms": null,
+      "queue_ms": null,
+      "provider_ms": null
+    },
+    {
+      "run_id": "924baeef-d823-420d-bea6-fd829c877326",
+      "role": "musicologist",
+      "event": "model_started",
+      "status": "running",
+      "elapsed_ms": 5235,
+      "run_elapsed_ms": 5594,
+      "call_count": 3,
+      "diagnostic_code": null,
+      "tool": null,
+      "prompt_tokens": null,
+      "completion_tokens": null,
+      "finish_reason": null,
+      "provider_stage": null,
+      "cache_scope": null,
+      "category_role": null,
+      "claims": null,
+      "research_ms": null,
+      "verification_ms": null,
+      "queue_ms": null,
+      "provider_ms": null
+    },
+    {
+      "run_id": "924baeef-d823-420d-bea6-fd829c877326",
+      "role": "musicologist",
+      "event": "model_finished",
+      "status": "ok",
+      "elapsed_ms": 7469,
+      "run_elapsed_ms": 7828,
+      "call_count": 3,
+      "diagnostic_code": null,
+      "tool": null,
+      "prompt_tokens": 1655,
+      "completion_tokens": 184,
+      "finish_reason": "function_call",
+      "provider_stage": null,
+      "cache_scope": null,
+      "category_role": null,
+      "claims": null,
+      "research_ms": null,
+      "verification_ms": null,
+      "queue_ms": 0,
+      "provider_ms": 2234
+    },
+    {
+      "run_id": "924baeef-d823-420d-bea6-fd829c877326",
+      "role": "musicologist",
+      "event": "agent_preparing",
+      "status": "running",
+      "elapsed_ms": 7469,
+      "run_elapsed_ms": 7828,
+      "call_count": 3,
+      "diagnostic_code": null,
+      "tool": null,
+      "prompt_tokens": null,
+      "completion_tokens": null,
+      "finish_reason": null,
+      "provider_stage": null,
+      "cache_scope": null,
+      "category_role": null,
+      "claims": null,
+      "research_ms": null,
+      "verification_ms": null,
+      "queue_ms": null,
+      "provider_ms": null
+    },
+    {
+      "run_id": "924baeef-d823-420d-bea6-fd829c877326",
+      "role": "musicologist",
+      "event": "agent_finished",
+      "status": "ok",
+      "elapsed_ms": 7469,
+      "run_elapsed_ms": 7828,
+      "call_count": 4,
+      "diagnostic_code": null,
+      "tool": null,
+      "prompt_tokens": null,
+      "completion_tokens": null,
+      "finish_reason": null,
+      "provider_stage": null,
+      "cache_scope": null,
+      "category_role": null,
+      "claims": null,
+      "research_ms": null,
+      "verification_ms": null,
+      "queue_ms": null,
+      "provider_ms": null
+    },
+    {
+      "run_id": "924baeef-d823-420d-bea6-fd829c877326",
+      "role": "factchecker",
+      "event": "verification_started",
+      "status": "running",
+      "elapsed_ms": 0,
+      "run_elapsed_ms": 7828,
+      "call_count": 0,
+      "diagnostic_code": null,
+      "tool": null,
+      "prompt_tokens": null,
+      "completion_tokens": null,
+      "finish_reason": null,
+      "provider_stage": null,
+      "cache_scope": null,
+      "category_role": "musicologist",
+      "claims": null,
+      "research_ms": null,
+      "verification_ms": null,
+      "queue_ms": null,
+      "provider_ms": null
+    },
+    {
+      "run_id": "924baeef-d823-420d-bea6-fd829c877326",
+      "role": "factchecker",
+      "event": "model_started",
+      "status": "running",
+      "elapsed_ms": 0,
+      "run_elapsed_ms": 7828,
+      "call_count": 1,
+      "diagnostic_code": null,
+      "tool": null,
+      "prompt_tokens": null,
+      "completion_tokens": null,
+      "finish_reason": null,
+      "provider_stage": null,
+      "cache_scope": null,
+      "category_role": null,
+      "claims": null,
+      "research_ms": null,
+      "verification_ms": null,
+      "queue_ms": null,
+      "provider_ms": null
+    },
+    {
+      "run_id": "924baeef-d823-420d-bea6-fd829c877326",
+      "role": "historian",
+      "event": "model_finished",
+      "status": "ok",
+      "elapsed_ms": 8859,
+      "run_elapsed_ms": 9312,
+      "call_count": 1,
+      "diagnostic_code": null,
+      "tool": null,
+      "prompt_tokens": 308,
+      "completion_tokens": 46,
+      "finish_reason": "function_call",
+      "provider_stage": null,
+      "cache_scope": null,
+      "category_role": null,
+      "claims": null,
+      "research_ms": null,
+      "verification_ms": null,
+      "queue_ms": 7375,
+      "provider_ms": 1484
+    },
+    {
+      "run_id": "924baeef-d823-420d-bea6-fd829c877326",
+      "role": "historian",
+      "event": "tool_started",
+      "status": "running",
+      "elapsed_ms": 8859,
+      "run_elapsed_ms": 9312,
+      "call_count": 1,
+      "diagnostic_code": null,
+      "tool": "search_history",
+      "prompt_tokens": null,
+      "completion_tokens": null,
+      "finish_reason": null,
+      "provider_stage": null,
+      "cache_scope": null,
+      "category_role": null,
+      "claims": null,
+      "research_ms": null,
+      "verification_ms": null,
+      "queue_ms": null,
+      "provider_ms": null
+    },
+    {
+      "run_id": "924baeef-d823-420d-bea6-fd829c877326",
+      "role": "historian",
+      "event": "tool_finished",
+      "status": "ok",
+      "elapsed_ms": 8859,
+      "run_elapsed_ms": 9312,
+      "call_count": 1,
+      "diagnostic_code": null,
+      "tool": "search_history",
+      "prompt_tokens": null,
+      "completion_tokens": null,
+      "finish_reason": null,
+      "provider_stage": null,
+      "cache_scope": null,
+      "category_role": null,
+      "claims": null,
+      "research_ms": null,
+      "verification_ms": null,
+      "queue_ms": null,
+      "provider_ms": null
+    },
+    {
+      "run_id": "924baeef-d823-420d-bea6-fd829c877326",
+      "role": "historian",
+      "event": "model_started",
+      "status": "running",
+      "elapsed_ms": 8859,
+      "run_elapsed_ms": 9312,
+      "call_count": 2,
+      "diagnostic_code": null,
+      "tool": null,
+      "prompt_tokens": null,
+      "completion_tokens": null,
+      "finish_reason": null,
+      "provider_stage": null,
+      "cache_scope": null,
+      "category_role": null,
+      "claims": null,
+      "research_ms": null,
+      "verification_ms": null,
+      "queue_ms": null,
+      "provider_ms": null
+    },
+    {
+      "run_id": "924baeef-d823-420d-bea6-fd829c877326",
+      "role": "historian",
+      "event": "model_finished",
+      "status": "ok",
+      "elapsed_ms": 11625,
+      "run_elapsed_ms": 12078,
+      "call_count": 2,
+      "diagnostic_code": null,
+      "tool": null,
+      "prompt_tokens": 1237,
+      "completion_tokens": 287,
+      "finish_reason": "function_call",
+      "provider_stage": null,
+      "cache_scope": null,
+      "category_role": null,
+      "claims": null,
+      "research_ms": null,
+      "verification_ms": null,
+      "queue_ms": 0,
+      "provider_ms": 2766
+    },
+    {
+      "run_id": "924baeef-d823-420d-bea6-fd829c877326",
+      "role": "historian",
+      "event": "agent_preparing",
+      "status": "running",
+      "elapsed_ms": 11625,
+      "run_elapsed_ms": 12078,
+      "call_count": 2,
+      "diagnostic_code": null,
+      "tool": null,
+      "prompt_tokens": null,
+      "completion_tokens": null,
+      "finish_reason": null,
+      "provider_stage": null,
+      "cache_scope": null,
+      "category_role": null,
+      "claims": null,
+      "research_ms": null,
+      "verification_ms": null,
+      "queue_ms": null,
+      "provider_ms": null
+    },
+    {
+      "run_id": "924baeef-d823-420d-bea6-fd829c877326",
+      "role": "historian",
+      "event": "agent_finished",
+      "status": "ok",
+      "elapsed_ms": 11625,
+      "run_elapsed_ms": 12078,
+      "call_count": 3,
+      "diagnostic_code": null,
+      "tool": null,
+      "prompt_tokens": null,
+      "completion_tokens": null,
+      "finish_reason": null,
+      "provider_stage": null,
+      "cache_scope": null,
+      "category_role": null,
+      "claims": null,
+      "research_ms": null,
+      "verification_ms": null,
+      "queue_ms": null,
+      "provider_ms": null
+    },
+    {
+      "run_id": "924baeef-d823-420d-bea6-fd829c877326",
+      "role": "cultural_expert",
+      "event": "agent_started",
+      "status": "running",
+      "elapsed_ms": 0,
+      "run_elapsed_ms": 12094,
+      "call_count": 0,
+      "diagnostic_code": null,
+      "tool": null,
+      "prompt_tokens": null,
+      "completion_tokens": null,
+      "finish_reason": null,
+      "provider_stage": null,
+      "cache_scope": null,
+      "category_role": null,
+      "claims": null,
+      "research_ms": null,
+      "verification_ms": null,
+      "queue_ms": null,
+      "provider_ms": null
+    },
+    {
+      "run_id": "924baeef-d823-420d-bea6-fd829c877326",
+      "role": "economist",
+      "event": "agent_started",
+      "status": "running",
+      "elapsed_ms": 0,
+      "run_elapsed_ms": 12094,
+      "call_count": 0,
+      "diagnostic_code": null,
+      "tool": null,
+      "prompt_tokens": null,
+      "completion_tokens": null,
+      "finish_reason": null,
+      "provider_stage": null,
+      "cache_scope": null,
+      "category_role": null,
+      "claims": null,
+      "research_ms": null,
+      "verification_ms": null,
+      "queue_ms": null,
+      "provider_ms": null
+    },
+    {
+      "run_id": "924baeef-d823-420d-bea6-fd829c877326",
+      "role": "cultural_expert",
+      "event": "source_finished",
+      "status": "ok",
+      "elapsed_ms": 234,
+      "run_elapsed_ms": 12328,
+      "call_count": 0,
+      "diagnostic_code": null,
+      "tool": null,
+      "prompt_tokens": null,
+      "completion_tokens": null,
+      "finish_reason": null,
+      "provider_stage": null,
+      "cache_scope": null,
+      "category_role": null,
+      "claims": null,
+      "research_ms": null,
+      "verification_ms": null,
+      "queue_ms": null,
+      "provider_ms": null
+    },
+    {
+      "run_id": "924baeef-d823-420d-bea6-fd829c877326",
+      "role": "cultural_expert",
+      "event": "model_started",
+      "status": "running",
+      "elapsed_ms": 78,
+      "run_elapsed_ms": 12406,
+      "call_count": 1,
+      "diagnostic_code": null,
+      "tool": null,
+      "prompt_tokens": null,
+      "completion_tokens": null,
+      "finish_reason": null,
+      "provider_stage": null,
+      "cache_scope": null,
+      "category_role": null,
+      "claims": null,
+      "research_ms": null,
+      "verification_ms": null,
+      "queue_ms": null,
+      "provider_ms": null
+    },
+    {
+      "run_id": "924baeef-d823-420d-bea6-fd829c877326",
+      "role": "economist",
+      "event": "source_finished",
+      "status": "ok",
+      "elapsed_ms": 359,
+      "run_elapsed_ms": 12453,
+      "call_count": 0,
+      "diagnostic_code": null,
+      "tool": null,
+      "prompt_tokens": null,
+      "completion_tokens": null,
+      "finish_reason": null,
+      "provider_stage": null,
+      "cache_scope": null,
+      "category_role": null,
+      "claims": null,
+      "research_ms": null,
+      "verification_ms": null,
+      "queue_ms": null,
+      "provider_ms": null
+    },
+    {
+      "run_id": "924baeef-d823-420d-bea6-fd829c877326",
+      "role": "economist",
+      "event": "model_started",
+      "status": "running",
+      "elapsed_ms": 0,
+      "run_elapsed_ms": 12453,
+      "call_count": 1,
+      "diagnostic_code": null,
+      "tool": null,
+      "prompt_tokens": null,
+      "completion_tokens": null,
+      "finish_reason": null,
+      "provider_stage": null,
+      "cache_scope": null,
+      "category_role": null,
+      "claims": null,
+      "research_ms": null,
+      "verification_ms": null,
+      "queue_ms": null,
+      "provider_ms": null
+    },
+    {
+      "run_id": "924baeef-d823-420d-bea6-fd829c877326",
+      "role": "factchecker",
+      "event": "model_finished",
+      "status": "ok",
+      "elapsed_ms": 6016,
+      "run_elapsed_ms": 13844,
+      "call_count": 1,
+      "diagnostic_code": null,
+      "tool": null,
+      "prompt_tokens": 833,
+      "completion_tokens": 75,
+      "finish_reason": "function_call",
+      "provider_stage": null,
+      "cache_scope": null,
+      "category_role": null,
+      "claims": null,
+      "research_ms": null,
+      "verification_ms": null,
+      "queue_ms": 4250,
+      "provider_ms": 1766
+    },
+    {
+      "run_id": "924baeef-d823-420d-bea6-fd829c877326",
+      "role": "factchecker",
+      "event": "verification_preparing",
+      "status": "running",
+      "elapsed_ms": 0,
+      "run_elapsed_ms": 13844,
+      "call_count": 0,
+      "diagnostic_code": null,
+      "tool": null,
+      "prompt_tokens": null,
+      "completion_tokens": null,
+      "finish_reason": null,
+      "provider_stage": null,
+      "cache_scope": null,
+      "category_role": "musicologist",
+      "claims": null,
+      "research_ms": null,
+      "verification_ms": null,
+      "queue_ms": null,
+      "provider_ms": null
+    },
+    {
+      "run_id": "924baeef-d823-420d-bea6-fd829c877326",
+      "role": "musicologist",
+      "event": "category_processed",
+      "status": "partial",
+      "elapsed_ms": 13829,
+      "run_elapsed_ms": 13844,
+      "call_count": 0,
+      "diagnostic_code": "SONG_CREATION_INCOMPLETE",
+      "tool": null,
+      "prompt_tokens": null,
+      "completion_tokens": null,
+      "finish_reason": null,
+      "provider_stage": null,
+      "cache_scope": null,
+      "category_role": null,
+      "claims": [
+        {
+          "publication_status": "verified",
+          "claim_id": "claim-1",
+          "role": "musicologist",
+          "text": "По воспоминаниям Юрия Каспаряна, Цой придумал партии баса и гитары для песни «Группа крови» самостоятельно.",
+          "recording_id": "editorial-ru-1988-c2ea31d8b3c1eee6c291",
+          "music_entity": "composition",
+          "music_category": "composition_creation",
+          "sources": [
+            {
+              "evidence_id": "ev-e5abbe3c751fdbdc4aa9",
+              "source": {
+                "source_id": "doc-268baaed6c1d058c99d26cb73008a9bdfbd1102499e8947ae3a46f2b9fbb2866",
+                "title": "«Группа Крови». Часть третья. 1987–1990. Виктор Цой. Виталий Николаевич Калгин.",
+                "url": "https://sv-scena.ru/Buki/Viktor-TSoyi.24.html"
+              }
+            },
+            {
+              "evidence_id": "ev-e176fb504d024e21439a",
+              "source": {
+                "source_id": "doc-5092e48d6eacc46644a2be73819235250367be9023c2de2debbc723e58489018",
+                "title": "Кино — Группа крови (1988) | VK",
+                "url": "https://vk.com/@rrock_ru-kino-gruppa-krovi-1988"
+              }
+            }
+          ],
+          "origin": "research"
+        },
+        {
+          "publication_status": "verified",
+          "claim_id": "claim-2",
+          "role": "musicologist",
+          "text": "По словам Наталии Разлоговой, Цой исполнил песню «Группа крови» ей ещё в январе-феврале 1987 года во время съёмок фильма «Асса» в Ялте.",
+          "recording_id": "editorial-ru-1988-c2ea31d8b3c1eee6c291",
+          "music_entity": "composition",
+          "music_category": "composition_creation",
+          "sources": [
+            {
+              "evidence_id": "ev-e5abbe3c751fdbdc4aa9",
+              "source": {
+                "source_id": "doc-268baaed6c1d058c99d26cb73008a9bdfbd1102499e8947ae3a46f2b9fbb2866",
+                "title": "«Группа Крови». Часть третья. 1987–1990. Виктор Цой. Виталий Николаевич Калгин.",
+                "url": "https://sv-scena.ru/Buki/Viktor-TSoyi.24.html"
+              }
+            }
+          ],
+          "origin": "research"
+        }
+      ],
+      "research_ms": 7813,
+      "verification_ms": 6016,
+      "queue_ms": null,
+      "provider_ms": null
+    },
+    {
+      "run_id": "924baeef-d823-420d-bea6-fd829c877326",
+      "role": "factchecker",
+      "event": "verification_finished",
+      "status": "ok",
+      "elapsed_ms": 6016,
+      "run_elapsed_ms": 13844,
+      "call_count": 1,
+      "diagnostic_code": null,
+      "tool": null,
+      "prompt_tokens": null,
+      "completion_tokens": null,
+      "finish_reason": null,
+      "provider_stage": null,
+      "cache_scope": null,
+      "category_role": "musicologist",
+      "claims": null,
+      "research_ms": null,
+      "verification_ms": null,
+      "queue_ms": null,
+      "provider_ms": null
+    },
+    {
+      "run_id": "924baeef-d823-420d-bea6-fd829c877326",
+      "role": "factchecker",
+      "event": "verification_started",
+      "status": "running",
+      "elapsed_ms": 0,
+      "run_elapsed_ms": 13844,
+      "call_count": 0,
+      "diagnostic_code": null,
+      "tool": null,
+      "prompt_tokens": null,
+      "completion_tokens": null,
+      "finish_reason": null,
+      "provider_stage": null,
+      "cache_scope": null,
+      "category_role": "historian",
+      "claims": null,
+      "research_ms": null,
+      "verification_ms": null,
+      "queue_ms": null,
+      "provider_ms": null
+    },
+    {
+      "run_id": "924baeef-d823-420d-bea6-fd829c877326",
+      "role": "factchecker",
+      "event": "model_started",
+      "status": "running",
+      "elapsed_ms": 0,
+      "run_elapsed_ms": 13859,
+      "call_count": 2,
+      "diagnostic_code": null,
+      "tool": null,
+      "prompt_tokens": null,
+      "completion_tokens": null,
+      "finish_reason": null,
+      "provider_stage": null,
+      "cache_scope": null,
+      "category_role": null,
+      "claims": null,
+      "research_ms": null,
+      "verification_ms": null,
+      "queue_ms": null,
+      "provider_ms": null
+    },
+    {
+      "run_id": "924baeef-d823-420d-bea6-fd829c877326",
+      "role": "economist",
+      "event": "model_finished",
+      "status": "ok",
+      "elapsed_ms": 2734,
+      "run_elapsed_ms": 15187,
+      "call_count": 1,
+      "diagnostic_code": null,
+      "tool": null,
+      "prompt_tokens": 330,
+      "completion_tokens": 47,
+      "finish_reason": "function_call",
+      "provider_stage": null,
+      "cache_scope": null,
+      "category_role": null,
+      "claims": null,
+      "research_ms": null,
+      "verification_ms": null,
+      "queue_ms": 1391,
+      "provider_ms": 1343
+    },
+    {
+      "run_id": "924baeef-d823-420d-bea6-fd829c877326",
+      "role": "economist",
+      "event": "tool_started",
+      "status": "running",
+      "elapsed_ms": 2734,
+      "run_elapsed_ms": 15187,
+      "call_count": 1,
+      "diagnostic_code": null,
+      "tool": "search_economy",
+      "prompt_tokens": null,
+      "completion_tokens": null,
+      "finish_reason": null,
+      "provider_stage": null,
+      "cache_scope": null,
+      "category_role": null,
+      "claims": null,
+      "research_ms": null,
+      "verification_ms": null,
+      "queue_ms": null,
+      "provider_ms": null
+    },
+    {
+      "run_id": "924baeef-d823-420d-bea6-fd829c877326",
+      "role": "economist",
+      "event": "tool_finished",
+      "status": "ok",
+      "elapsed_ms": 2734,
+      "run_elapsed_ms": 15187,
+      "call_count": 1,
+      "diagnostic_code": null,
+      "tool": "search_economy",
+      "prompt_tokens": null,
+      "completion_tokens": null,
+      "finish_reason": null,
+      "provider_stage": null,
+      "cache_scope": null,
+      "category_role": null,
+      "claims": null,
+      "research_ms": null,
+      "verification_ms": null,
+      "queue_ms": null,
+      "provider_ms": null
+    },
+    {
+      "run_id": "924baeef-d823-420d-bea6-fd829c877326",
+      "role": "economist",
+      "event": "model_started",
+      "status": "running",
+      "elapsed_ms": 2734,
+      "run_elapsed_ms": 15187,
+      "call_count": 2,
+      "diagnostic_code": null,
+      "tool": null,
+      "prompt_tokens": null,
+      "completion_tokens": null,
+      "finish_reason": null,
+      "provider_stage": null,
+      "cache_scope": null,
+      "category_role": null,
+      "claims": null,
+      "research_ms": null,
+      "verification_ms": null,
+      "queue_ms": null,
+      "provider_ms": null
+    },
+    {
+      "run_id": "924baeef-d823-420d-bea6-fd829c877326",
+      "role": "economist",
+      "event": "model_finished",
+      "status": "ok",
+      "elapsed_ms": 5156,
+      "run_elapsed_ms": 17609,
+      "call_count": 2,
+      "diagnostic_code": null,
+      "tool": null,
+      "prompt_tokens": 440,
+      "completion_tokens": 212,
+      "finish_reason": "function_call",
+      "provider_stage": null,
+      "cache_scope": null,
+      "category_role": null,
+      "claims": null,
+      "research_ms": null,
+      "verification_ms": null,
+      "queue_ms": 0,
+      "provider_ms": 2422
+    },
+    {
+      "run_id": "924baeef-d823-420d-bea6-fd829c877326",
+      "role": "economist",
+      "event": "agent_preparing",
+      "status": "running",
+      "elapsed_ms": 5156,
+      "run_elapsed_ms": 17609,
+      "call_count": 2,
+      "diagnostic_code": null,
+      "tool": null,
+      "prompt_tokens": null,
+      "completion_tokens": null,
+      "finish_reason": null,
+      "provider_stage": null,
+      "cache_scope": null,
+      "category_role": null,
+      "claims": null,
+      "research_ms": null,
+      "verification_ms": null,
+      "queue_ms": null,
+      "provider_ms": null
+    },
+    {
+      "run_id": "924baeef-d823-420d-bea6-fd829c877326",
+      "role": "economist",
+      "event": "agent_finished",
+      "status": "ok",
+      "elapsed_ms": 5156,
+      "run_elapsed_ms": 17609,
+      "call_count": 3,
+      "diagnostic_code": null,
+      "tool": null,
+      "prompt_tokens": null,
+      "completion_tokens": null,
+      "finish_reason": null,
+      "provider_stage": null,
+      "cache_scope": null,
+      "category_role": null,
+      "claims": null,
+      "research_ms": null,
+      "verification_ms": null,
+      "queue_ms": null,
+      "provider_ms": null
+    },
+    {
+      "run_id": "924baeef-d823-420d-bea6-fd829c877326",
+      "role": "cultural_expert",
+      "event": "model_finished",
+      "status": "ok",
+      "elapsed_ms": 6734,
+      "run_elapsed_ms": 19062,
+      "call_count": 1,
+      "diagnostic_code": null,
+      "tool": null,
+      "prompt_tokens": 326,
+      "completion_tokens": 47,
+      "finish_reason": "function_call",
+      "provider_stage": null,
+      "cache_scope": null,
+      "category_role": null,
+      "claims": null,
+      "research_ms": null,
+      "verification_ms": null,
+      "queue_ms": 5203,
+      "provider_ms": 1453
+    },
+    {
+      "run_id": "924baeef-d823-420d-bea6-fd829c877326",
+      "role": "cultural_expert",
+      "event": "tool_started",
+      "status": "running",
+      "elapsed_ms": 6734,
+      "run_elapsed_ms": 19062,
+      "call_count": 1,
+      "diagnostic_code": null,
+      "tool": "search_culture",
+      "prompt_tokens": null,
+      "completion_tokens": null,
+      "finish_reason": null,
+      "provider_stage": null,
+      "cache_scope": null,
+      "category_role": null,
+      "claims": null,
+      "research_ms": null,
+      "verification_ms": null,
+      "queue_ms": null,
+      "provider_ms": null
+    },
+    {
+      "run_id": "924baeef-d823-420d-bea6-fd829c877326",
+      "role": "cultural_expert",
+      "event": "tool_finished",
+      "status": "ok",
+      "elapsed_ms": 6734,
+      "run_elapsed_ms": 19062,
+      "call_count": 1,
+      "diagnostic_code": null,
+      "tool": "search_culture",
+      "prompt_tokens": null,
+      "completion_tokens": null,
+      "finish_reason": null,
+      "provider_stage": null,
+      "cache_scope": null,
+      "category_role": null,
+      "claims": null,
+      "research_ms": null,
+      "verification_ms": null,
+      "queue_ms": null,
+      "provider_ms": null
+    },
+    {
+      "run_id": "924baeef-d823-420d-bea6-fd829c877326",
+      "role": "cultural_expert",
+      "event": "model_started",
+      "status": "running",
+      "elapsed_ms": 6734,
+      "run_elapsed_ms": 19062,
+      "call_count": 2,
+      "diagnostic_code": null,
+      "tool": null,
+      "prompt_tokens": null,
+      "completion_tokens": null,
+      "finish_reason": null,
+      "provider_stage": null,
+      "cache_scope": null,
+      "category_role": null,
+      "claims": null,
+      "research_ms": null,
+      "verification_ms": null,
+      "queue_ms": null,
+      "provider_ms": null
+    },
+    {
+      "run_id": "924baeef-d823-420d-bea6-fd829c877326",
+      "role": "cultural_expert",
+      "event": "model_finished",
+      "status": "ok",
+      "elapsed_ms": 8953,
+      "run_elapsed_ms": 21281,
+      "call_count": 2,
+      "diagnostic_code": null,
+      "tool": null,
+      "prompt_tokens": 787,
+      "completion_tokens": 188,
+      "finish_reason": "function_call",
+      "provider_stage": null,
+      "cache_scope": null,
+      "category_role": null,
+      "claims": null,
+      "research_ms": null,
+      "verification_ms": null,
+      "queue_ms": 0,
+      "provider_ms": 2219
+    },
+    {
+      "run_id": "924baeef-d823-420d-bea6-fd829c877326",
+      "role": "cultural_expert",
+      "event": "agent_preparing",
+      "status": "running",
+      "elapsed_ms": 8953,
+      "run_elapsed_ms": 21281,
+      "call_count": 2,
+      "diagnostic_code": null,
+      "tool": null,
+      "prompt_tokens": null,
+      "completion_tokens": null,
+      "finish_reason": null,
+      "provider_stage": null,
+      "cache_scope": null,
+      "category_role": null,
+      "claims": null,
+      "research_ms": null,
+      "verification_ms": null,
+      "queue_ms": null,
+      "provider_ms": null
+    },
+    {
+      "run_id": "924baeef-d823-420d-bea6-fd829c877326",
+      "role": "cultural_expert",
+      "event": "agent_finished",
+      "status": "ok",
+      "elapsed_ms": 8953,
+      "run_elapsed_ms": 21281,
+      "call_count": 3,
+      "diagnostic_code": null,
+      "tool": null,
+      "prompt_tokens": null,
+      "completion_tokens": null,
+      "finish_reason": null,
+      "provider_stage": null,
+      "cache_scope": null,
+      "category_role": null,
+      "claims": null,
+      "research_ms": null,
+      "verification_ms": null,
+      "queue_ms": null,
+      "provider_ms": null
+    },
+    {
+      "run_id": "924baeef-d823-420d-bea6-fd829c877326",
+      "role": "political_scientist",
+      "event": "agent_started",
+      "status": "running",
+      "elapsed_ms": 0,
+      "run_elapsed_ms": 21297,
+      "call_count": 0,
+      "diagnostic_code": null,
+      "tool": null,
+      "prompt_tokens": null,
+      "completion_tokens": null,
+      "finish_reason": null,
+      "provider_stage": null,
+      "cache_scope": null,
+      "category_role": null,
+      "claims": null,
+      "research_ms": null,
+      "verification_ms": null,
+      "queue_ms": null,
+      "provider_ms": null
+    },
+    {
+      "run_id": "924baeef-d823-420d-bea6-fd829c877326",
+      "role": "political_scientist",
+      "event": "source_finished",
+      "status": "ok",
+      "elapsed_ms": 515,
+      "run_elapsed_ms": 21812,
+      "call_count": 0,
+      "diagnostic_code": null,
+      "tool": null,
+      "prompt_tokens": null,
+      "completion_tokens": null,
+      "finish_reason": null,
+      "provider_stage": null,
+      "cache_scope": null,
+      "category_role": null,
+      "claims": null,
+      "research_ms": null,
+      "verification_ms": null,
+      "queue_ms": null,
+      "provider_ms": null
+    },
+    {
+      "run_id": "924baeef-d823-420d-bea6-fd829c877326",
+      "role": "political_scientist",
+      "event": "model_started",
+      "status": "running",
+      "elapsed_ms": 0,
+      "run_elapsed_ms": 21812,
+      "call_count": 1,
+      "diagnostic_code": null,
+      "tool": null,
+      "prompt_tokens": null,
+      "completion_tokens": null,
+      "finish_reason": null,
+      "provider_stage": null,
+      "cache_scope": null,
+      "category_role": null,
+      "claims": null,
+      "research_ms": null,
+      "verification_ms": null,
+      "queue_ms": null,
+      "provider_ms": null
+    },
+    {
+      "run_id": "924baeef-d823-420d-bea6-fd829c877326",
+      "role": "factchecker",
+      "event": "model_finished",
+      "status": "ok",
+      "elapsed_ms": 9844,
+      "run_elapsed_ms": 23703,
+      "call_count": 2,
+      "diagnostic_code": null,
+      "tool": null,
+      "prompt_tokens": 1167,
+      "completion_tokens": 135,
+      "finish_reason": "function_call",
+      "provider_stage": null,
+      "cache_scope": null,
+      "category_role": null,
+      "claims": null,
+      "research_ms": null,
+      "verification_ms": null,
+      "queue_ms": 7422,
+      "provider_ms": 2422
+    },
+    {
+      "run_id": "924baeef-d823-420d-bea6-fd829c877326",
+      "role": "factchecker",
+      "event": "verification_preparing",
+      "status": "running",
+      "elapsed_ms": 0,
+      "run_elapsed_ms": 23703,
+      "call_count": 0,
+      "diagnostic_code": null,
+      "tool": null,
+      "prompt_tokens": null,
+      "completion_tokens": null,
+      "finish_reason": null,
+      "provider_stage": null,
+      "cache_scope": null,
+      "category_role": "historian",
+      "claims": null,
+      "research_ms": null,
+      "verification_ms": null,
+      "queue_ms": null,
+      "provider_ms": null
+    },
+    {
+      "run_id": "924baeef-d823-420d-bea6-fd829c877326",
+      "role": "historian",
+      "event": "category_processed",
+      "status": "ok",
+      "elapsed_ms": 21922,
+      "run_elapsed_ms": 23703,
+      "call_count": 0,
+      "diagnostic_code": null,
+      "tool": null,
+      "prompt_tokens": null,
+      "completion_tokens": null,
+      "finish_reason": null,
+      "provider_stage": null,
+      "cache_scope": null,
+      "category_role": null,
+      "claims": [
+        {
+          "publication_status": "verified",
+          "claim_id": "claim-3",
+          "role": "historian",
+          "text": "7 декабря 1988 года Михаил Горбачёв выступил на Генеральной Ассамблее ООН.",
+          "recording_id": null,
+          "music_entity": null,
+          "music_category": null,
+          "sources": [
+            {
+              "evidence_id": "kino-1988-E4",
+              "source": {
+                "source_id": "kino-1988-S4",
+                "title": "United Nations — General Assembly",
+                "url": "https://digitallibrary.un.org/record/54974/files/A_43_PV.72-EN.pdf"
+              }
+            }
+          ],
+          "origin": "research"
+        },
+        {
+          "publication_status": "verified",
+          "claim_id": "claim-4",
+          "role": "historian",
+          "text": "В марте 1988 года в газете «Правда» была напечатана статья Н. Андреевой «Не могу поступиться принципами», в которой была сформулирована позиция консервативной части партии и общества, недовольной призывами к пересмотру истории советского общества.",
+          "recording_id": null,
+          "music_entity": null,
+          "music_category": null,
+          "sources": [
+            {
+              "evidence_id": "ev-ddbe8018c3d3f13b9796",
+              "source": {
+                "source_id": "doc-6cca1ddac34dbf7b0feaa8dad1add1f338d3a7e9d5c622bb27ab1b0e50a6e046",
+                "title": "Советский Союз в годы \"перестройки\" (1985-1991). «Перестройка» в общественно-политической жизни",
+                "url": "https://aleho.narod.ru/book2/ch27.htm"
+              }
+            }
+          ],
+          "origin": "research"
+        },
+        {
+          "publication_status": "verified",
+          "claim_id": "claim-5",
+          "role": "historian",
+          "text": "В июне-июле 1988 года состоялась XIX партийная конференция КПСС, на которой Михаил Горбачёв подчеркнул необходимость проведения реформы политической системы для уничтожения командно-административной системы.",
+          "recording_id": null,
+          "music_entity": null,
+          "music_category": null,
+          "sources": [
+            {
+              "evidence_id": "ev-ddbe8018c3d3f13b9796",
+              "source": {
+                "source_id": "doc-6cca1ddac34dbf7b0feaa8dad1add1f338d3a7e9d5c622bb27ab1b0e50a6e046",
+                "title": "Советский Союз в годы \"перестройки\" (1985-1991). «Перестройка» в общественно-политической жизни",
+                "url": "https://aleho.narod.ru/book2/ch27.htm"
+              }
+            }
+          ],
+          "origin": "research"
+        },
+        {
+          "publication_status": "verified",
+          "claim_id": "claim-6",
+          "role": "historian",
+          "text": "В декабре 1988 года внеочередная сессия Верховного Совета СССР внесла предложения XIX партийной конференции в Закон «Об изменениях и дополнениях Конституции СССР».",
+          "recording_id": null,
+          "music_entity": null,
+          "music_category": null,
+          "sources": [
+            {
+              "evidence_id": "ev-ddbe8018c3d3f13b9796",
+              "source": {
+                "source_id": "doc-6cca1ddac34dbf7b0feaa8dad1add1f338d3a7e9d5c622bb27ab1b0e50a6e046",
+                "title": "Советский Союз в годы \"перестройки\" (1985-1991). «Перестройка» в общественно-политической жизни",
+                "url": "https://aleho.narod.ru/book2/ch27.htm"
+              }
+            }
+          ],
+          "origin": "research"
+        },
+        {
+          "publication_status": "verified",
+          "claim_id": "claim-7",
+          "role": "historian",
+          "text": "В июне 1988 года состоялся старт космического корабля «Союз ТМ-5» с международным экипажем, а в августе — запуск корабля «Союз ТМ-6» с международным экипажем.",
+          "recording_id": null,
+          "music_entity": null,
+          "music_category": null,
+          "sources": [
+            {
+              "evidence_id": "ev-c5495ad60e636073a1d7",
+              "source": {
+                "source_id": "doc-1a66dc745d48acfd8acf5036b84889f3ed7f7003a3faab11baf37311ca5ac07a",
+                "title": "1988 год в СССР",
+                "url": "https://ru.wikipedia.org/wiki/1988_%D0%B3%D0%BE%D0%B4_%D0%B2_%D0%A1%D0%A1%D0%A1%D0%A0"
+              }
+            }
+          ],
+          "origin": "research"
+        }
+      ],
+      "research_ms": 12063,
+      "verification_ms": 9859,
+      "queue_ms": null,
+      "provider_ms": null
+    },
+    {
+      "run_id": "924baeef-d823-420d-bea6-fd829c877326",
+      "role": "factchecker",
+      "event": "verification_finished",
+      "status": "ok",
+      "elapsed_ms": 9859,
+      "run_elapsed_ms": 23703,
+      "call_count": 2,
+      "diagnostic_code": null,
+      "tool": null,
+      "prompt_tokens": null,
+      "completion_tokens": null,
+      "finish_reason": null,
+      "provider_stage": null,
+      "cache_scope": null,
+      "category_role": "historian",
+      "claims": null,
+      "research_ms": null,
+      "verification_ms": null,
+      "queue_ms": null,
+      "provider_ms": null
+    },
+    {
+      "run_id": "924baeef-d823-420d-bea6-fd829c877326",
+      "role": "factchecker",
+      "event": "verification_started",
+      "status": "running",
+      "elapsed_ms": 0,
+      "run_elapsed_ms": 23703,
+      "call_count": 0,
+      "diagnostic_code": null,
+      "tool": null,
+      "prompt_tokens": null,
+      "completion_tokens": null,
+      "finish_reason": null,
+      "provider_stage": null,
+      "cache_scope": null,
+      "category_role": "economist",
+      "claims": null,
+      "research_ms": null,
+      "verification_ms": null,
+      "queue_ms": null,
+      "provider_ms": null
+    },
+    {
+      "run_id": "924baeef-d823-420d-bea6-fd829c877326",
+      "role": "factchecker",
+      "event": "model_started",
+      "status": "running",
+      "elapsed_ms": 0,
+      "run_elapsed_ms": 23719,
+      "call_count": 3,
+      "diagnostic_code": null,
+      "tool": null,
+      "prompt_tokens": null,
+      "completion_tokens": null,
+      "finish_reason": null,
+      "provider_stage": null,
+      "cache_scope": null,
+      "category_role": null,
+      "claims": null,
+      "research_ms": null,
+      "verification_ms": null,
+      "queue_ms": null,
+      "provider_ms": null
+    },
+    {
+      "run_id": "924baeef-d823-420d-bea6-fd829c877326",
+      "role": "political_scientist",
+      "event": "model_finished",
+      "status": "ok",
+      "elapsed_ms": 3219,
+      "run_elapsed_ms": 25031,
+      "call_count": 1,
+      "diagnostic_code": null,
+      "tool": null,
+      "prompt_tokens": 326,
+      "completion_tokens": 48,
+      "finish_reason": "function_call",
+      "provider_stage": null,
+      "cache_scope": null,
+      "category_role": null,
+      "claims": null,
+      "research_ms": null,
+      "verification_ms": null,
+      "queue_ms": 1891,
+      "provider_ms": 1328
+    },
+    {
+      "run_id": "924baeef-d823-420d-bea6-fd829c877326",
+      "role": "political_scientist",
+      "event": "tool_started",
+      "status": "running",
+      "elapsed_ms": 3219,
+      "run_elapsed_ms": 25031,
+      "call_count": 1,
+      "diagnostic_code": null,
+      "tool": "search_politics",
+      "prompt_tokens": null,
+      "completion_tokens": null,
+      "finish_reason": null,
+      "provider_stage": null,
+      "cache_scope": null,
+      "category_role": null,
+      "claims": null,
+      "research_ms": null,
+      "verification_ms": null,
+      "queue_ms": null,
+      "provider_ms": null
+    },
+    {
+      "run_id": "924baeef-d823-420d-bea6-fd829c877326",
+      "role": "political_scientist",
+      "event": "tool_finished",
+      "status": "ok",
+      "elapsed_ms": 3219,
+      "run_elapsed_ms": 25031,
+      "call_count": 1,
+      "diagnostic_code": null,
+      "tool": "search_politics",
+      "prompt_tokens": null,
+      "completion_tokens": null,
+      "finish_reason": null,
+      "provider_stage": null,
+      "cache_scope": null,
+      "category_role": null,
+      "claims": null,
+      "research_ms": null,
+      "verification_ms": null,
+      "queue_ms": null,
+      "provider_ms": null
+    },
+    {
+      "run_id": "924baeef-d823-420d-bea6-fd829c877326",
+      "role": "political_scientist",
+      "event": "model_started",
+      "status": "running",
+      "elapsed_ms": 3219,
+      "run_elapsed_ms": 25031,
+      "call_count": 2,
+      "diagnostic_code": null,
+      "tool": null,
+      "prompt_tokens": null,
+      "completion_tokens": null,
+      "finish_reason": null,
+      "provider_stage": null,
+      "cache_scope": null,
+      "category_role": null,
+      "claims": null,
+      "research_ms": null,
+      "verification_ms": null,
+      "queue_ms": null,
+      "provider_ms": null
+    },
+    {
+      "run_id": "924baeef-d823-420d-bea6-fd829c877326",
+      "role": "political_scientist",
+      "event": "model_finished",
+      "status": "ok",
+      "elapsed_ms": 5797,
+      "run_elapsed_ms": 27609,
+      "call_count": 2,
+      "diagnostic_code": null,
+      "tool": null,
+      "prompt_tokens": 808,
+      "completion_tokens": 269,
+      "finish_reason": "function_call",
+      "provider_stage": null,
+      "cache_scope": null,
+      "category_role": null,
+      "claims": null,
+      "research_ms": null,
+      "verification_ms": null,
+      "queue_ms": 0,
+      "provider_ms": 2578
+    },
+    {
+      "run_id": "924baeef-d823-420d-bea6-fd829c877326",
+      "role": "political_scientist",
+      "event": "agent_preparing",
+      "status": "running",
+      "elapsed_ms": 5797,
+      "run_elapsed_ms": 27609,
+      "call_count": 2,
+      "diagnostic_code": null,
+      "tool": null,
+      "prompt_tokens": null,
+      "completion_tokens": null,
+      "finish_reason": null,
+      "provider_stage": null,
+      "cache_scope": null,
+      "category_role": null,
+      "claims": null,
+      "research_ms": null,
+      "verification_ms": null,
+      "queue_ms": null,
+      "provider_ms": null
+    },
+    {
+      "run_id": "924baeef-d823-420d-bea6-fd829c877326",
+      "role": "political_scientist",
+      "event": "agent_finished",
+      "status": "ok",
+      "elapsed_ms": 5797,
+      "run_elapsed_ms": 27609,
+      "call_count": 3,
+      "diagnostic_code": null,
+      "tool": null,
+      "prompt_tokens": null,
+      "completion_tokens": null,
+      "finish_reason": null,
+      "provider_stage": null,
+      "cache_scope": null,
+      "category_role": null,
+      "claims": null,
+      "research_ms": null,
+      "verification_ms": null,
+      "queue_ms": null,
+      "provider_ms": null
+    },
+    {
+      "run_id": "924baeef-d823-420d-bea6-fd829c877326",
+      "role": "factchecker",
+      "event": "model_finished",
+      "status": "ok",
+      "elapsed_ms": 5578,
+      "run_elapsed_ms": 29297,
+      "call_count": 3,
+      "diagnostic_code": null,
+      "tool": null,
+      "prompt_tokens": 1162,
+      "completion_tokens": 95,
+      "finish_reason": "function_call",
+      "provider_stage": null,
+      "cache_scope": null,
+      "category_role": null,
+      "claims": null,
+      "research_ms": null,
+      "verification_ms": null,
+      "queue_ms": 3890,
+      "provider_ms": 1688
+    },
+    {
+      "run_id": "924baeef-d823-420d-bea6-fd829c877326",
+      "role": "factchecker",
+      "event": "verification_preparing",
+      "status": "running",
+      "elapsed_ms": 0,
+      "run_elapsed_ms": 29312,
+      "call_count": 0,
+      "diagnostic_code": null,
+      "tool": null,
+      "prompt_tokens": null,
+      "completion_tokens": null,
+      "finish_reason": null,
+      "provider_stage": null,
+      "cache_scope": null,
+      "category_role": "economist",
+      "claims": null,
+      "research_ms": null,
+      "verification_ms": null,
+      "queue_ms": null,
+      "provider_ms": null
+    },
+    {
+      "run_id": "924baeef-d823-420d-bea6-fd829c877326",
+      "role": "factchecker",
+      "event": "verification_finished",
+      "status": "ok",
+      "elapsed_ms": 5609,
+      "run_elapsed_ms": 29312,
+      "call_count": 3,
+      "diagnostic_code": null,
+      "tool": null,
+      "prompt_tokens": null,
+      "completion_tokens": null,
+      "finish_reason": null,
+      "provider_stage": null,
+      "cache_scope": null,
+      "category_role": "economist",
+      "claims": null,
+      "research_ms": null,
+      "verification_ms": null,
+      "queue_ms": null,
+      "provider_ms": null
+    },
+    {
+      "run_id": "924baeef-d823-420d-bea6-fd829c877326",
+      "role": "factchecker",
+      "event": "verification_started",
+      "status": "running",
+      "elapsed_ms": 0,
+      "run_elapsed_ms": 29312,
+      "call_count": 0,
+      "diagnostic_code": null,
+      "tool": null,
+      "prompt_tokens": null,
+      "completion_tokens": null,
+      "finish_reason": null,
+      "provider_stage": null,
+      "cache_scope": null,
+      "category_role": "cultural_expert",
+      "claims": null,
+      "research_ms": null,
+      "verification_ms": null,
+      "queue_ms": null,
+      "provider_ms": null
+    },
+    {
+      "run_id": "924baeef-d823-420d-bea6-fd829c877326",
+      "role": "factchecker",
+      "event": "model_started",
+      "status": "running",
+      "elapsed_ms": 0,
+      "run_elapsed_ms": 29312,
+      "call_count": 4,
+      "diagnostic_code": null,
+      "tool": null,
+      "prompt_tokens": null,
+      "completion_tokens": null,
+      "finish_reason": null,
+      "provider_stage": null,
+      "cache_scope": null,
+      "category_role": null,
+      "claims": null,
+      "research_ms": null,
+      "verification_ms": null,
+      "queue_ms": null,
+      "provider_ms": null
+    },
+    {
+      "run_id": "924baeef-d823-420d-bea6-fd829c877326",
+      "role": "factchecker",
+      "event": "model_finished",
+      "status": "ok",
+      "elapsed_ms": 1625,
+      "run_elapsed_ms": 30937,
+      "call_count": 4,
+      "diagnostic_code": null,
+      "tool": null,
+      "prompt_tokens": 898,
+      "completion_tokens": 95,
+      "finish_reason": "function_call",
+      "provider_stage": null,
+      "cache_scope": null,
+      "category_role": null,
+      "claims": null,
+      "research_ms": null,
+      "verification_ms": null,
+      "queue_ms": 0,
+      "provider_ms": 1625
+    },
+    {
+      "run_id": "924baeef-d823-420d-bea6-fd829c877326",
+      "role": "factchecker",
+      "event": "verification_preparing",
+      "status": "running",
+      "elapsed_ms": 0,
+      "run_elapsed_ms": 30953,
+      "call_count": 0,
+      "diagnostic_code": null,
+      "tool": null,
+      "prompt_tokens": null,
+      "completion_tokens": null,
+      "finish_reason": null,
+      "provider_stage": null,
+      "cache_scope": null,
+      "category_role": "cultural_expert",
+      "claims": null,
+      "research_ms": null,
+      "verification_ms": null,
+      "queue_ms": null,
+      "provider_ms": null
+    },
+    {
+      "run_id": "924baeef-d823-420d-bea6-fd829c877326",
+      "role": "cultural_expert",
+      "event": "category_processed",
+      "status": "partial",
+      "elapsed_ms": 10828,
+      "run_elapsed_ms": 30953,
+      "call_count": 0,
+      "diagnostic_code": "COVERAGE_TOO_SHORT",
+      "tool": null,
+      "prompt_tokens": null,
+      "completion_tokens": null,
+      "finish_reason": null,
+      "provider_stage": null,
+      "cache_scope": null,
+      "category_role": null,
+      "claims": [
+        {
+          "publication_status": "verified",
+          "claim_id": "claim-8",
+          "role": "cultural_expert",
+          "text": "В 1988 году в СССР прокатывали меньше фильмов, чем в предыдущие годы, и доля зрителей, посещавших кинотеатры, значительно снизилась.",
+          "recording_id": null,
+          "music_entity": null,
+          "music_category": null,
+          "sources": [
+            {
+              "evidence_id": "ev-ac9def2b4508c4ba6cb7",
+              "source": {
+                "source_id": "doc-1f364e5f52497ae559340acd61758c706824decae361d856effcd6ca9cc7098f",
+                "title": "Список лидеров советского кинопроката",
+                "url": "https://ru.wikipedia.org/wiki/%D0%A1%D0%BF%D0%B8%D1%81%D0%BE%D0%BA_%D0%BB%D0%B8%D0%B4%D0%B5%D1%80%D0%BE%D0%B2_%D1%81%D0%BE%D0%B2%D0%B5%D1%82%D1%81%D0%BA%D0%BE%D0%B3%D0%BE_%D0%BA%D0%B8%D0%BD%D0%BE%D0%BF%D1%80%D0%BE%D0%BA%D0%B0%D1%82%D0%B0"
+              }
+            },
+            {
+              "evidence_id": "ev-b3edd6371df468c02ed9",
+              "source": {
+                "source_id": "doc-837a75cf4c32ffcbcf1e6ed788b56c90f731032507e15c69908ff7ce4308768e",
+                "title": "Статистические данные посещаемости советских фильмов: 1950-1990",
+                "url": "https://www.mediagram.ru/netcat_files/108/110/h_45cc78124066ef913d3e9b37e68c73d2"
+              }
+            }
+          ],
+          "origin": "research"
+        },
+        {
+          "publication_status": "verified",
+          "claim_id": "claim-9",
+          "role": "cultural_expert",
+          "text": "Фильм «Кинг-Конг жив» (1986) американского производства собрал в прокате СССР 55,2 миллиона зрителей в 1988 году.",
+          "recording_id": null,
+          "music_entity": null,
+          "music_category": null,
+          "sources": [
+            {
+              "evidence_id": "ev-ac9def2b4508c4ba6cb7",
+              "source": {
+                "source_id": "doc-1f364e5f52497ae559340acd61758c706824decae361d856effcd6ca9cc7098f",
+                "title": "Список лидеров советского кинопроката",
+                "url": "https://ru.wikipedia.org/wiki/%D0%A1%D0%BF%D0%B8%D1%81%D0%BE%D0%BA_%D0%BB%D0%B8%D0%B4%D0%B5%D1%80%D0%BE%D0%B2_%D1%81%D0%BE%D0%B2%D0%B5%D1%82%D1%81%D0%BA%D0%BE%D0%B3%D0%BE_%D0%BA%D0%B8%D0%BD%D0%BE%D0%BF%D1%80%D0%BE%D0%BA%D0%B0%D1%82%D0%B0"
+              }
+            }
+          ],
+          "origin": "research"
+        }
+      ],
+      "research_ms": 9187,
+      "verification_ms": 1641,
+      "queue_ms": null,
+      "provider_ms": null
+    },
+    {
+      "run_id": "924baeef-d823-420d-bea6-fd829c877326",
+      "role": "economist",
+      "event": "category_processed",
+      "status": "partial",
+      "elapsed_ms": 11124,
+      "run_elapsed_ms": 30953,
+      "call_count": 0,
+      "diagnostic_code": "COVERAGE_TOO_SHORT",
+      "tool": null,
+      "prompt_tokens": null,
+      "completion_tokens": null,
+      "finish_reason": null,
+      "provider_stage": null,
+      "cache_scope": null,
+      "category_role": null,
+      "claims": [
+        {
+          "publication_status": "verified",
+          "claim_id": "claim-10",
+          "role": "economist",
+          "text": "В 1988 году Госплан СССР допустил просчет в балансе денежных доходов и расходов населения, предполагая высокий приток вкладов в сберегательные кассы по ряду республик.",
+          "recording_id": null,
+          "music_entity": null,
+          "music_category": null,
+          "sources": [
+            {
+              "evidence_id": "ev-401be8fa682ebf8181c0",
+              "source": {
+                "source_id": "doc-13e03925e7967b8f35145e2e735494b537223e385f0c247bcd9a8910e2628cfc",
+                "title": "zak2676-cb.indd",
+                "url": "https://cbr.ru/Content/Document/File/48222/ArchivalFonds_012.pdf"
+              }
+            }
+          ],
+          "origin": "research"
+        },
+        {
+          "publication_status": "verified",
+          "claim_id": "claim-11",
+          "role": "economist",
+          "text": "При разработке плана на 1989 год Госплан СССР допустил еще больший просчет, предполагая прирост доходов населения всего на 1,4% по сравнению с 1988 годом, что было признано нереальным.",
+          "recording_id": null,
+          "music_entity": null,
+          "music_category": null,
+          "sources": [
+            {
+              "evidence_id": "ev-401be8fa682ebf8181c0",
+              "source": {
+                "source_id": "doc-13e03925e7967b8f35145e2e735494b537223e385f0c247bcd9a8910e2628cfc",
+                "title": "zak2676-cb.indd",
+                "url": "https://cbr.ru/Content/Document/File/48222/ArchivalFonds_012.pdf"
+              }
+            }
+          ],
+          "origin": "research"
+        }
+      ],
+      "research_ms": 5515,
+      "verification_ms": 5609,
+      "queue_ms": null,
+      "provider_ms": null
+    },
+    {
+      "run_id": "924baeef-d823-420d-bea6-fd829c877326",
+      "role": "factchecker",
+      "event": "verification_finished",
+      "status": "ok",
+      "elapsed_ms": 1641,
+      "run_elapsed_ms": 30953,
+      "call_count": 4,
+      "diagnostic_code": null,
+      "tool": null,
+      "prompt_tokens": null,
+      "completion_tokens": null,
+      "finish_reason": null,
+      "provider_stage": null,
+      "cache_scope": null,
+      "category_role": "cultural_expert",
+      "claims": null,
+      "research_ms": null,
+      "verification_ms": null,
+      "queue_ms": null,
+      "provider_ms": null
+    },
+    {
+      "run_id": "924baeef-d823-420d-bea6-fd829c877326",
+      "role": "factchecker",
+      "event": "verification_started",
+      "status": "running",
+      "elapsed_ms": 0,
+      "run_elapsed_ms": 30953,
+      "call_count": 0,
+      "diagnostic_code": null,
+      "tool": null,
+      "prompt_tokens": null,
+      "completion_tokens": null,
+      "finish_reason": null,
+      "provider_stage": null,
+      "cache_scope": null,
+      "category_role": "political_scientist",
+      "claims": null,
+      "research_ms": null,
+      "verification_ms": null,
+      "queue_ms": null,
+      "provider_ms": null
+    },
+    {
+      "run_id": "924baeef-d823-420d-bea6-fd829c877326",
+      "role": "factchecker",
+      "event": "model_started",
+      "status": "running",
+      "elapsed_ms": 0,
+      "run_elapsed_ms": 30953,
+      "call_count": 5,
+      "diagnostic_code": null,
+      "tool": null,
+      "prompt_tokens": null,
+      "completion_tokens": null,
+      "finish_reason": null,
+      "provider_stage": null,
+      "cache_scope": null,
+      "category_role": null,
+      "claims": null,
+      "research_ms": null,
+      "verification_ms": null,
+      "queue_ms": null,
+      "provider_ms": null
+    },
+    {
+      "run_id": "924baeef-d823-420d-bea6-fd829c877326",
+      "role": "factchecker",
+      "event": "model_finished",
+      "status": "ok",
+      "elapsed_ms": 2109,
+      "run_elapsed_ms": 33062,
+      "call_count": 5,
+      "diagnostic_code": null,
+      "tool": null,
+      "prompt_tokens": 1460,
+      "completion_tokens": 135,
+      "finish_reason": "function_call",
+      "provider_stage": null,
+      "cache_scope": null,
+      "category_role": null,
+      "claims": null,
+      "research_ms": null,
+      "verification_ms": null,
+      "queue_ms": 0,
+      "provider_ms": 2109
+    },
+    {
+      "run_id": "924baeef-d823-420d-bea6-fd829c877326",
+      "role": "factchecker",
+      "event": "model_started",
+      "status": "running",
+      "elapsed_ms": 0,
+      "run_elapsed_ms": 33062,
+      "call_count": 6,
+      "diagnostic_code": null,
+      "tool": null,
+      "prompt_tokens": null,
+      "completion_tokens": null,
+      "finish_reason": null,
+      "provider_stage": null,
+      "cache_scope": null,
+      "category_role": null,
+      "claims": null,
+      "research_ms": null,
+      "verification_ms": null,
+      "queue_ms": null,
+      "provider_ms": null
+    },
+    {
+      "run_id": "924baeef-d823-420d-bea6-fd829c877326",
+      "role": "factchecker",
+      "event": "model_finished",
+      "status": "ok",
+      "elapsed_ms": 1391,
+      "run_elapsed_ms": 34453,
+      "call_count": 6,
+      "diagnostic_code": null,
+      "tool": null,
+      "prompt_tokens": 343,
+      "completion_tokens": 55,
+      "finish_reason": "function_call",
+      "provider_stage": null,
+      "cache_scope": null,
+      "category_role": null,
+      "claims": null,
+      "research_ms": null,
+      "verification_ms": null,
+      "queue_ms": 0,
+      "provider_ms": 1391
+    },
+    {
+      "run_id": "924baeef-d823-420d-bea6-fd829c877326",
+      "role": "factchecker",
+      "event": "verification_preparing",
+      "status": "running",
+      "elapsed_ms": 0,
+      "run_elapsed_ms": 34453,
+      "call_count": 0,
+      "diagnostic_code": null,
+      "tool": null,
+      "prompt_tokens": null,
+      "completion_tokens": null,
+      "finish_reason": null,
+      "provider_stage": null,
+      "cache_scope": null,
+      "category_role": "political_scientist",
+      "claims": null,
+      "research_ms": null,
+      "verification_ms": null,
+      "queue_ms": null,
+      "provider_ms": null
+    },
+    {
+      "run_id": "924baeef-d823-420d-bea6-fd829c877326",
+      "role": "political_scientist",
+      "event": "category_processed",
+      "status": "ok",
+      "elapsed_ms": 9812,
+      "run_elapsed_ms": 34453,
+      "call_count": 0,
+      "diagnostic_code": null,
+      "tool": null,
+      "prompt_tokens": null,
+      "completion_tokens": null,
+      "finish_reason": null,
+      "provider_stage": null,
+      "cache_scope": null,
+      "category_role": null,
+      "claims": [
+        {
+          "publication_status": "verified",
+          "claim_id": "claim-12",
+          "role": "political_scientist",
+          "text": "В 1988 году Михаил Горбачёв выступил с идеей конституционной реформы и альтернативных выборов на XIX партконференции.",
+          "recording_id": null,
+          "music_entity": null,
+          "music_category": null,
+          "sources": [
+            {
+              "evidence_id": "ev-2ccccc7f9e5560e977a9",
+              "source": {
+                "source_id": "doc-f2667db685f8280c8c1d8e6abfda2f6cff2d1c2b89cceb17f2cdf96925db3473",
+                "title": "СССР, 1989-й: рождение парламента - BBC News Русская служба",
+                "url": "https://www.bbc.com/russian/russia/2009/05/090522_ussr_first_congress"
+              }
+            }
+          ],
+          "origin": "research"
+        },
+        {
+          "publication_status": "verified",
+          "claim_id": "claim-13",
+          "role": "political_scientist",
+          "text": "Совет Министров СССР принял ряд мер по увеличению производства товаров народного потребления и улучшению торгового обслуживания населения.",
+          "recording_id": null,
+          "music_entity": null,
+          "music_category": null,
+          "sources": [
+            {
+              "evidence_id": "ev-d986286d798c2d478301",
+              "source": {
+                "source_id": "doc-cbe425970d8b2bc2f23b4762d6303b6d49624e8da674e0259e83e07937fb2213",
+                "title": "1988",
+                "url": "https://www.gorby.ru/archival/vnutrpolitika/post_2612"
+              }
+            }
+          ],
+          "origin": "research"
+        },
+        {
+          "publication_status": "verified",
+          "claim_id": "claim-14",
+          "role": "political_scientist",
+          "text": "Президиум Верховного Совета СССР признал не соответствующими Конституции законы Эстонской ССР о государственном суверенитете.",
+          "recording_id": null,
+          "music_entity": null,
+          "music_category": null,
+          "sources": [
+            {
+              "evidence_id": "ev-d986286d798c2d478301",
+              "source": {
+                "source_id": "doc-cbe425970d8b2bc2f23b4762d6303b6d49624e8da674e0259e83e07937fb2213",
+                "title": "1988",
+                "url": "https://www.gorby.ru/archival/vnutrpolitika/post_2612"
+              }
+            },
+            {
+              "evidence_id": "ev-8377f8eb1cf2aa71ce3f",
+              "source": {
+                "source_id": "doc-f92f7c4ac6263a0326b2caa7e9390b91301bf877c941ce9c74af3732bc68b7e9",
+                "title": "Перестройка",
+                "url": "https://ru.wikipedia.org/wiki/%D0%9F%D0%B5%D1%80%D0%B5%D1%81%D1%82%D1%80%D0%BE%D0%B9%D0%BA%D0%B0_%D0%B2_%D0%A1%D0%A1%D0%A1%D0%A0"
+              }
+            }
+          ],
+          "origin": "research"
+        },
+        {
+          "publication_status": "verified",
+          "claim_id": "claim-15",
+          "role": "political_scientist",
+          "text": "В марте 1988 года ЦК КПСС и Совет Министров СССР пытались урегулировать межнациональные конфликты в Нагорном Карабахе, но их меры не привели к стабилизации ситуации.",
+          "recording_id": null,
+          "music_entity": null,
+          "music_category": null,
+          "sources": [
+            {
+              "evidence_id": "ev-8377f8eb1cf2aa71ce3f",
+              "source": {
+                "source_id": "doc-f92f7c4ac6263a0326b2caa7e9390b91301bf877c941ce9c74af3732bc68b7e9",
+                "title": "Перестройка",
+                "url": "https://ru.wikipedia.org/wiki/%D0%9F%D0%B5%D1%80%D0%B5%D1%81%D1%82%D1%80%D0%BE%D0%B9%D0%BA%D0%B0_%D0%B2_%D0%A1%D0%A1%D0%A1%D0%A0"
+              }
+            }
+          ],
+          "origin": "research"
+        },
+        {
+          "publication_status": "verified",
+          "claim_id": "claim-16",
+          "role": "political_scientist",
+          "text": "Постановление Совета Министров СССР от 2 декабря 1988 года касалось социально-экономического развития Нагорно-Карабахской автономной области.",
+          "recording_id": null,
+          "music_entity": null,
+          "music_category": null,
+          "sources": [
+            {
+              "evidence_id": "ev-8377f8eb1cf2aa71ce3f",
+              "source": {
+                "source_id": "doc-f92f7c4ac6263a0326b2caa7e9390b91301bf877c941ce9c74af3732bc68b7e9",
+                "title": "Перестройка",
+                "url": "https://ru.wikipedia.org/wiki/%D0%9F%D0%B5%D1%80%D0%B5%D1%81%D1%82%D1%80%D0%BE%D0%B9%D0%BA%D0%B0_%D0%B2_%D0%A1%D0%A1%D0%A1%D0%A0"
+              }
+            }
+          ],
+          "origin": "research"
+        }
+      ],
+      "research_ms": 6312,
+      "verification_ms": 3500,
+      "queue_ms": null,
+      "provider_ms": null
+    },
+    {
+      "run_id": "924baeef-d823-420d-bea6-fd829c877326",
+      "role": "factchecker",
+      "event": "verification_finished",
+      "status": "ok",
+      "elapsed_ms": 3500,
+      "run_elapsed_ms": 34453,
+      "call_count": 6,
+      "diagnostic_code": null,
+      "tool": null,
+      "prompt_tokens": null,
+      "completion_tokens": null,
+      "finish_reason": null,
+      "provider_stage": null,
+      "cache_scope": null,
+      "category_role": "political_scientist",
+      "claims": null,
+      "research_ms": null,
+      "verification_ms": null,
+      "queue_ms": null,
+      "provider_ms": null
+    }
+  ],
+  "context_inspector": [
+    {
+      "country_key": "RU",
+      "year": 1988,
+      "work_id": null,
+      "recording_id": "editorial-ru-1988-c2ea31d8b3c1eee6c291",
+      "role": "musicologist",
+      "size_bytes": 7731,
+      "selected_evidence_ids": [
+        "ev-e5abbe3c751fdbdc4aa9",
+        "ev-35f560e8af0eaa08788b",
+        "ev-e176fb504d024e21439a",
+        "ev-377997f07c86b2bb9909",
+        "ev-1e09e43465c9ff07be63"
+      ],
+      "selected_recording_ids": [
+        "editorial-ru-1988-c2ea31d8b3c1eee6c291"
+      ],
+      "excluded": [],
+      "materials": [
+        {
+          "evidence_id": "ev-e5abbe3c751fdbdc4aa9",
+          "fragment": "Как известно, Цой показывал музыкантам «КИНО» новую песню, когда она была готова. Так, например, получилось и с песней «Группа крови». По словам Юрия Каспаряна, Цой придумал партии баса и гитары сам. Раньше, показывая придуманное товарищам, он изображал всё это голосом, потом стал записывать на пленку небольшого магни-тофончика и, демонстрируя новую песню, просто включал запись.\n[О песне «Группа крови».] По воспоминаниям Наталии Разлоговой, Цой спел ей «Группу крови» еще в январе — феврале 1987 года, во время съемок «Ассы» в Ялте.",
+          "source": {
+            "source_id": "doc-268baaed6c1d058c99d26cb73008a9bdfbd1102499e8947ae3a46f2b9fbb2866",
+            "title": "«Группа Крови». Часть третья. 1987–1990. Виктор Цой. Виталий Николаевич Калгин.",
+            "url": "https://sv-scena.ru/Buki/Viktor-TSoyi.24.html"
+          },
+          "music_entity": "composition"
+        },
+        {
+          "evidence_id": "ev-35f560e8af0eaa08788b",
+          "fragment": "Кавер-версии песни «Группа крови» сделали многие отечественные и зарубежные рок-музыканты. Из российских рокеров композицию исполняли Вячелав Бутусов (программа «Имя звёзд») и группа «Пилот». Также известно исполнение этой песни группой из Кореи Yoon Do Hyun Band (музыканты также записали и русскоязычный вариант песни, на который сняли клип). Произведение также входило в репертуар украинской поп-исполнительницы Анастасии Приходько.\nПесня Виктора Цоя «Группа крови» звучит в финале художественного фильма «Игла», снятого режиссёром Рашидом Нугмановым.\nМузыканты коллектива вспоминали, что «Группа крови» была одной из немногих песен, все инструментальные партии которой были придуманы самим Виктором.\n«Группа крови» – песня группы «Кино» из одноименного альбома.",
+          "source": {
+            "source_id": "doc-3f23c5aded68d48cd5adde428fcd13822961d9388544f29ee99f0229aaeb66ea",
+            "title": "Виктор Цой (Кино) - Группа крови - текст, факты, слушать",
+            "url": "https://reproduktor.net/kino/pesnja-gruppa-krovi"
+          },
+          "music_entity": "composition"
+        },
+        {
+          "evidence_id": "ev-e176fb504d024e21439a",
+          "fragment": "[О песне «Группа крови».] \"Иногда Виктор приносил уже готовую рок-песню, например, \"Группу крови\", - вспоминал Каспарян в одном из интервью. - Там почти нет нашего участия, им придуманы партии баса и гитары. Изображал он все это голосом, но поскольку народ язвительный, придирчивый, Витя стал записывать себя на пленку и для нас просто включал запись. Это же тонкий момент, когда свое произведение представляешь очень близким людям\".",
+          "source": {
+            "source_id": "doc-5092e48d6eacc46644a2be73819235250367be9023c2de2debbc723e58489018",
+            "title": "Кино — Группа крови (1988) | VK",
+            "url": "https://vk.com/@rrock_ru-kino-gruppa-krovi-1988"
+          },
+          "music_entity": "composition"
+        },
+        {
+          "evidence_id": "ev-377997f07c86b2bb9909",
+          "fragment": "Сначала Виктор нам пел новые песни, потом он стал записывать их на мыльницу, потом давал нам уже послушать песню под гитару на магнитофончике. А потом мы уже думали, что там делать. Некоторые песни были практически готовы, как «Группа крови», например. Там и вступление, и соло уже Виктор принес. Некоторые делались в процессе целиком группой.",
+          "source": {
+            "source_id": "doc-92b4e52df65ece4f58a619d98435584722d4f6232906d51e75a4a8432bd75492",
+            "title": "Группа крови — Летопись — ROCK FM",
+            "url": "https://www.rockfm.ru/letopis/29"
+          },
+          "music_entity": "composition"
+        },
+        {
+          "evidence_id": "ev-1e09e43465c9ff07be63",
+          "fragment": "Группа крови · Автор песни: Виктор Цой\n- в фильме «Игла» режиссёра Рашида Нугманова; после выхода фильма песня «Группа крови» стала одним из самых известных хитов «Кино»; также песня в аранжировке Игоря Вдовина вошла в саундтрек фильма «Игла Remix»;\nАлександр Житинский в своей рецензии на альбом «Группа крови» называет песню «Группа крови» одной из лучших песен и сравнивает её с песней Булата Окуджавы «…Вернусь тогда, когда трубач отбой сыграет…».\nГруппа крови · Исполнитель: «Кино»\nГруппа крови · Альбом: «Группа крови»\nГруппа крови · Дата выпуска: 1988\nГруппа крови · Дата записи: 1987\nГруппа крови · Жанры: русский рок постпанк новая волна альтернативный рок колдвейв джэнгл-поп\nГруппа крови · Лейбл: Gold Castle Records\n«Гру́ппа кро́ви» — песня советской рок-группы «Кино» из одноимённого альбома, вышедшего в 1988 году.",
+          "source": {
+            "source_id": "doc-ff58a66897e511678f04b6dcb407d3f55a9685cc83bbe9811e5336aaf9d78850",
+            "title": "Группа крови (песня)",
+            "url": "https://ru.wikipedia.org/wiki/%D0%93%D1%80%D1%83%D0%BF%D0%BF%D0%B0_%D0%BA%D1%80%D0%BE%D0%B2%D0%B8_(%D0%BF%D0%B5%D1%81%D0%BD%D1%8F)"
+          },
+          "music_entity": "composition"
+        }
+      ],
+      "checked_claim_id": null,
+      "checked_claim_role": null,
+      "recordings": [
+        {
+          "recording_id": "editorial-ru-1988-c2ea31d8b3c1eee6c291",
+          "title": "Группа крови",
+          "artist": "Кино",
+          "release_year": 1988
+        }
+      ]
+    },
+    {
+      "country_key": "RU",
+      "year": 1988,
+      "work_id": null,
+      "recording_id": "editorial-ru-1988-c2ea31d8b3c1eee6c291",
+      "role": "factchecker",
+      "size_bytes": 3576,
+      "selected_evidence_ids": [
+        "ev-e176fb504d024e21439a",
+        "ev-e5abbe3c751fdbdc4aa9"
+      ],
+      "selected_recording_ids": [],
+      "excluded": [],
+      "materials": [
+        {
+          "evidence_id": "ev-e176fb504d024e21439a",
+          "fragment": "[О песне «Группа крови».] \"Иногда Виктор приносил уже готовую рок-песню, например, \"Группу крови\", - вспоминал Каспарян в одном из интервью. - Там почти нет нашего участия, им придуманы партии баса и гитары. Изображал он все это голосом, но поскольку народ язвительный, придирчивый, Витя стал записывать себя на пленку и для нас просто включал запись. Это же тонкий момент, когда свое произведение представляешь очень близким людям\".",
+          "source": {
+            "source_id": "doc-5092e48d6eacc46644a2be73819235250367be9023c2de2debbc723e58489018",
+            "title": "Кино — Группа крови (1988) | VK",
+            "url": "https://vk.com/@rrock_ru-kino-gruppa-krovi-1988"
+          },
+          "music_entity": "composition"
+        },
+        {
+          "evidence_id": "ev-e5abbe3c751fdbdc4aa9",
+          "fragment": "Как известно, Цой показывал музыкантам «КИНО» новую песню, когда она была готова. Так, например, получилось и с песней «Группа крови». По словам Юрия Каспаряна, Цой придумал партии баса и гитары сам. Раньше, показывая придуманное товарищам, он изображал всё это голосом, потом стал записывать на пленку небольшого магни-тофончика и, демонстрируя новую песню, просто включал запись.\n[О песне «Группа крови».] По воспоминаниям Наталии Разлоговой, Цой спел ей «Группу крови» еще в январе — феврале 1987 года, во время съемок «Ассы» в Ялте.",
+          "source": {
+            "source_id": "doc-268baaed6c1d058c99d26cb73008a9bdfbd1102499e8947ae3a46f2b9fbb2866",
+            "title": "«Группа Крови». Часть третья. 1987–1990. Виктор Цой. Виталий Николаевич Калгин.",
+            "url": "https://sv-scena.ru/Buki/Viktor-TSoyi.24.html"
+          },
+          "music_entity": "composition"
+        }
+      ],
+      "checked_claim_id": "check-1",
+      "checked_claim_role": "musicologist",
+      "recordings": []
+    },
+    {
+      "country_key": "RU",
+      "year": 1988,
+      "work_id": null,
+      "recording_id": null,
+      "role": "historian",
+      "size_bytes": 5919,
+      "selected_evidence_ids": [
+        "kino-1988-E4",
+        "ev-ddbe8018c3d3f13b9796",
+        "ev-90c7183dcaa5f514fd78",
+        "ev-c5495ad60e636073a1d7"
+      ],
+      "selected_recording_ids": [],
+      "excluded": [],
+      "materials": [
+        {
+          "evidence_id": "kino-1988-E4",
+          "fragment": "7 декабря 1988 года Михаил Горбачёв выступил на Генеральной Ассамблее ООН.",
+          "source": {
+            "source_id": "kino-1988-S4",
+            "title": "United Nations — General Assembly",
+            "url": "https://digitallibrary.un.org/record/54974/files/A_43_PV.72-EN.pdf"
+          },
+          "music_entity": null
+        },
+        {
+          "evidence_id": "ev-ddbe8018c3d3f13b9796",
+          "fragment": "С 1985 по 1988 гг. госбюджет не досчитался около 67 млрд руб. Рост производства подпольных суррогатов и самогоноварения, токсикомания отрицательно сказывались на здоровье населения.\nВ марте 1988 г. в газете «Правда» была напечатана статья Н. Андреевой «Не могу поступиться принципами», в которой была сформулирована позиция консервативной части партии и общества, недовольной призывами к пересмотру истории советского общества.\nНовый импульс развитию политических событий дала XIX партийная конференция КПСС, состоявшаяся в июне - июле 1988 г. Выступая на ней с докладом, М.С. Горбачев подчеркивал, что все преобразования перестройки натолкнулись на мощный механизм торможения в лице командно-административной системы, для уничтожения которого необходимо провести реформу политической системы.\nВ декабре 1988 г. внеочередная сессия Верховного Совета СССР внесла предложения XIX партийной конференции в Закон «Об изменениях и дополнениях Конституции СССР».",
+          "source": {
+            "source_id": "doc-6cca1ddac34dbf7b0feaa8dad1add1f338d3a7e9d5c622bb27ab1b0e50a6e046",
+            "title": "Советский Союз в годы \"перестройки\" (1985-1991). «Перестройка» в общественно-политической жизни",
+            "url": "https://aleho.narod.ru/book2/ch27.htm"
+          },
+          "music_entity": null
+        },
+        {
+          "evidence_id": "ev-90c7183dcaa5f514fd78",
+          "fragment": "23 - На первой пресс-конференции, посвященной XIX партийной конференции, в ответ на вопрос о возможностях многопартийности в СССР директор Института марксизма-ленинизма Г.Л.Смирнов отвечает: \"... у нас сейчас нет предпосылок для возникновения второй или третьей партии\" (Аргументы и факты, 1988, № 27, 2-8 июля).\nРассмотрены материалы, связанные с реабилитацией лиц, необоснованно привлеченных в 1932-1933 гг. и в 1937 г. к уголовной ответственности по так называемым делам \"Союз марксистов-ленинцев\", \"Московский центр\", \"антисоветский объединенный троцкистско-зиновьевский центр\" и \"параллельный антисоветский троцкистский центр\". (СПР, выпуск 29, стр.179; Правда, 1988, 5 августа.). 5 - Совет Министров СССР принял постановления \"О мерах по увеличению производства и ускорению насыщения рынка товарами народного потребления\"; \"О мерах по улучшению торгового обслуживания населения\"; \"О мерах по коренной перестройке сферы платных услуг населению\". (СПР, выпуск 29, стр.439 и след.).",
+          "source": {
+            "source_id": "doc-cbe425970d8b2bc2f23b4762d6303b6d49624e8da674e0259e83e07937fb2213",
+            "title": "1988",
+            "url": "https://www.gorby.ru/archival/vnutrpolitika/post_2612"
+          },
+          "music_entity": null
+        },
+        {
+          "evidence_id": "ev-c5495ad60e636073a1d7",
+          "fragment": "- 7 июня — в СССР осуществлён старт космического корабля «Союз ТМ-5», приземление 7 сентября 1988 года.\nМеждународный экипаж на старте: командир корабля А. Я. Соловьёв, бортинженер В. П. Савиных и болгарский космонавт-исследователь А. Александров (приземление 17 июня 1988 года).\n- 29 августа — в СССР произведён запуск космического корабля «Союз ТМ-6», приземление 21 декабря 1988 года.\nМеждународный экипаж на старте: командир корабля Владимир Ляхов (приземление 7 сентября 1988 года), врач-исследователь Валерий Поляков и афганский космонавт-исследователь Абдул Ахад Моманд.",
+          "source": {
+            "source_id": "doc-1a66dc745d48acfd8acf5036b84889f3ed7f7003a3faab11baf37311ca5ac07a",
+            "title": "1988 год в СССР",
+            "url": "https://ru.wikipedia.org/wiki/1988_%D0%B3%D0%BE%D0%B4_%D0%B2_%D0%A1%D0%A1%D0%A1%D0%A0"
+          },
+          "music_entity": null
+        }
+      ],
+      "checked_claim_id": null,
+      "checked_claim_role": null,
+      "recordings": []
+    },
+    {
+      "country_key": "RU",
+      "year": 1988,
+      "work_id": null,
+      "recording_id": null,
+      "role": "factchecker",
+      "size_bytes": 8251,
+      "selected_evidence_ids": [
+        "ev-c5495ad60e636073a1d7",
+        "ev-ddbe8018c3d3f13b9796",
+        "kino-1988-E4"
+      ],
+      "selected_recording_ids": [],
+      "excluded": [],
+      "materials": [
+        {
+          "evidence_id": "ev-c5495ad60e636073a1d7",
+          "fragment": "- 7 июня — в СССР осуществлён старт космического корабля «Союз ТМ-5», приземление 7 сентября 1988 года.\nМеждународный экипаж на старте: командир корабля А. Я. Соловьёв, бортинженер В. П. Савиных и болгарский космонавт-исследователь А. Александров (приземление 17 июня 1988 года).\n- 29 августа — в СССР произведён запуск космического корабля «Союз ТМ-6», приземление 21 декабря 1988 года.\nМеждународный экипаж на старте: командир корабля Владимир Ляхов (приземление 7 сентября 1988 года), врач-исследователь Валерий Поляков и афганский космонавт-исследователь Абдул Ахад Моманд.",
+          "source": {
+            "source_id": "doc-1a66dc745d48acfd8acf5036b84889f3ed7f7003a3faab11baf37311ca5ac07a",
+            "title": "1988 год в СССР",
+            "url": "https://ru.wikipedia.org/wiki/1988_%D0%B3%D0%BE%D0%B4_%D0%B2_%D0%A1%D0%A1%D0%A1%D0%A0"
+          },
+          "music_entity": null
+        },
+        {
+          "evidence_id": "ev-ddbe8018c3d3f13b9796",
+          "fragment": "С 1985 по 1988 гг. госбюджет не досчитался около 67 млрд руб. Рост производства подпольных суррогатов и самогоноварения, токсикомания отрицательно сказывались на здоровье населения.\nВ марте 1988 г. в газете «Правда» была напечатана статья Н. Андреевой «Не могу поступиться принципами», в которой была сформулирована позиция консервативной части партии и общества, недовольной призывами к пересмотру истории советского общества.\nНовый импульс развитию политических событий дала XIX партийная конференция КПСС, состоявшаяся в июне - июле 1988 г. Выступая на ней с докладом, М.С. Горбачев подчеркивал, что все преобразования перестройки натолкнулись на мощный механизм торможения в лице командно-административной системы, для уничтожения которого необходимо провести реформу политической системы.\nВ декабре 1988 г. внеочередная сессия Верховного Совета СССР внесла предложения XIX партийной конференции в Закон «Об изменениях и дополнениях Конституции СССР».",
+          "source": {
+            "source_id": "doc-6cca1ddac34dbf7b0feaa8dad1add1f338d3a7e9d5c622bb27ab1b0e50a6e046",
+            "title": "Советский Союз в годы \"перестройки\" (1985-1991). «Перестройка» в общественно-политической жизни",
+            "url": "https://aleho.narod.ru/book2/ch27.htm"
+          },
+          "music_entity": null
+        },
+        {
+          "evidence_id": "kino-1988-E4",
+          "fragment": "7 декабря 1988 года Михаил Горбачёв выступил на Генеральной Ассамблее ООН.",
+          "source": {
+            "source_id": "kino-1988-S4",
+            "title": "United Nations — General Assembly",
+            "url": "https://digitallibrary.un.org/record/54974/files/A_43_PV.72-EN.pdf"
+          },
+          "music_entity": null
+        }
+      ],
+      "checked_claim_id": "check-2",
+      "checked_claim_role": "historian",
+      "recordings": []
+    },
+    {
+      "country_key": "RU",
+      "year": 1988,
+      "work_id": null,
+      "recording_id": null,
+      "role": "economist",
+      "size_bytes": 2162,
+      "selected_evidence_ids": [
+        "ev-401be8fa682ebf8181c0"
+      ],
+      "selected_recording_ids": [],
+      "excluded": [],
+      "materials": [
+        {
+          "evidence_id": "ev-401be8fa682ebf8181c0",
+          "fragment": "Госплан СССР при разработке баланса денежных доходов и расходов населения на 1988 год по союзным республикам для «сбалансирования» доходов и расходов населения совершенно неправомерно предусмотрел высокий прилив вкладов в сберегательные кассы по ряду республик.\nПо данным Госкомстата СССР, индекс цен государственной и кооперативной торговли в 1988 году составил к 1985 году 104%. В действительности рост цен был значительно выше, так как продолжалось «вымывание» дешевых товаров, увеличилась доля дорогостоящих изделий, реализуемых по ценам с над бавками.\nПри разработке плана на 1989 год Госплан СССР допустил еще больший просчет: прирост доходов против 1988 года принят всего на 1,4%, что совершенно нереально.\nВ связи с рассмотрением вопроса о денежных доходах и расходах населения в 1989 году в дополнение к письму Госбанка СССР от 9 июня текущего года представляю анализ их изменения за январь–май 1989 года по сравнению с соответствующим периодом 1988 года.",
+          "source": {
+            "source_id": "doc-13e03925e7967b8f35145e2e735494b537223e385f0c247bcd9a8910e2628cfc",
+            "title": "zak2676-cb.indd",
+            "url": "https://cbr.ru/Content/Document/File/48222/ArchivalFonds_012.pdf"
+          },
+          "music_entity": null
+        }
+      ],
+      "checked_claim_id": null,
+      "checked_claim_role": null,
+      "recordings": []
+    },
+    {
+      "country_key": "RU",
+      "year": 1988,
+      "work_id": null,
+      "recording_id": null,
+      "role": "cultural_expert",
+      "size_bytes": 1478,
+      "selected_evidence_ids": [
+        "ev-b3edd6371df468c02ed9",
+        "ev-ac9def2b4508c4ba6cb7"
+      ],
+      "selected_recording_ids": [],
+      "excluded": [],
+      "materials": [
+        {
+          "evidence_id": "ev-b3edd6371df468c02ed9",
+          "fragment": "Тогда меньше 5 миллионов зрителей собрали 55,6 процента картин, в 1987-м — уже 62,9 процента, в 1988-м — 75,9 процента, в 1989-м — 86,3 процента, в 1990-м по неполным данным — 95 процентов.",
+          "source": {
+            "source_id": "doc-837a75cf4c32ffcbcf1e6ed788b56c90f731032507e15c69908ff7ce4308768e",
+            "title": "Статистические данные посещаемости советских фильмов: 1950-1990",
+            "url": "https://www.mediagram.ru/netcat_files/108/110/h_45cc78124066ef913d3e9b37e68c73d2"
+          },
+          "music_entity": null
+        },
+        {
+          "evidence_id": "ev-ac9def2b4508c4ba6cb7",
+          "fragment": "№ п/п: 24 · Название и кинопрокатный год: Маленькая Вера (1988) · Киностудия: Киностудия им. Горького · Жанр: драма, мелодрама · Зрители (млн): 56\n№ п/п: 14 · Название и год: Кинг-Конг жив (англ. King Kong Lives, 1986) · Страна: США · Жанр: фантастика приключения · Прокат в СССР: 1988 · Зрители (млн.): 55,2",
+          "source": {
+            "source_id": "doc-1f364e5f52497ae559340acd61758c706824decae361d856effcd6ca9cc7098f",
+            "title": "Список лидеров советского кинопроката",
+            "url": "https://ru.wikipedia.org/wiki/%D0%A1%D0%BF%D0%B8%D1%81%D0%BE%D0%BA_%D0%BB%D0%B8%D0%B4%D0%B5%D1%80%D0%BE%D0%B2_%D1%81%D0%BE%D0%B2%D0%B5%D1%82%D1%81%D0%BA%D0%BE%D0%B3%D0%BE_%D0%BA%D0%B8%D0%BD%D0%BE%D0%BF%D1%80%D0%BE%D0%BA%D0%B0%D1%82%D0%B0"
+          },
+          "music_entity": null
+        }
+      ],
+      "checked_claim_id": null,
+      "checked_claim_role": null,
+      "recordings": []
+    },
+    {
+      "country_key": "RU",
+      "year": 1988,
+      "work_id": null,
+      "recording_id": null,
+      "role": "factchecker",
+      "size_bytes": 6425,
+      "selected_evidence_ids": [
+        "ev-401be8fa682ebf8181c0"
+      ],
+      "selected_recording_ids": [],
+      "excluded": [],
+      "materials": [
+        {
+          "evidence_id": "ev-401be8fa682ebf8181c0",
+          "fragment": "Госплан СССР при разработке баланса денежных доходов и расходов населения на 1988 год по союзным республикам для «сбалансирования» доходов и расходов населения совершенно неправомерно предусмотрел высокий прилив вкладов в сберегательные кассы по ряду республик.\nПо данным Госкомстата СССР, индекс цен государственной и кооперативной торговли в 1988 году составил к 1985 году 104%. В действительности рост цен был значительно выше, так как продолжалось «вымывание» дешевых товаров, увеличилась доля дорогостоящих изделий, реализуемых по ценам с над бавками.\nПри разработке плана на 1989 год Госплан СССР допустил еще больший просчет: прирост доходов против 1988 года принят всего на 1,4%, что совершенно нереально.\nВ связи с рассмотрением вопроса о денежных доходах и расходах населения в 1989 году в дополнение к письму Госбанка СССР от 9 июня текущего года представляю анализ их изменения за январь–май 1989 года по сравнению с соответствующим периодом 1988 года.",
+          "source": {
+            "source_id": "doc-13e03925e7967b8f35145e2e735494b537223e385f0c247bcd9a8910e2628cfc",
+            "title": "zak2676-cb.indd",
+            "url": "https://cbr.ru/Content/Document/File/48222/ArchivalFonds_012.pdf"
+          },
+          "music_entity": null
+        }
+      ],
+      "checked_claim_id": "check-3",
+      "checked_claim_role": "economist",
+      "recordings": []
+    },
+    {
+      "country_key": "RU",
+      "year": 1988,
+      "work_id": null,
+      "recording_id": null,
+      "role": "political_scientist",
+      "size_bytes": 5365,
+      "selected_evidence_ids": [
+        "ev-2ccccc7f9e5560e977a9",
+        "ev-d986286d798c2d478301",
+        "ev-8377f8eb1cf2aa71ce3f"
+      ],
+      "selected_recording_ids": [],
+      "excluded": [],
+      "materials": [
+        {
+          "evidence_id": "ev-2ccccc7f9e5560e977a9",
+          "fragment": "С идеей конституционной реформы и альтернативных выборов выступил на XIX партконференции в начале июля 1988 года Михаил Горбачев.\nИзбирательный закон 1988 года, и в особенности институт выборов от общественных организаций, многие критиковали за несоответствие мировым стандартам демократии.",
+          "source": {
+            "source_id": "doc-f2667db685f8280c8c1d8e6abfda2f6cff2d1c2b89cceb17f2cdf96925db3473",
+            "title": "СССР, 1989-й: рождение парламента - BBC News Русская служба",
+            "url": "https://www.bbc.com/russian/russia/2009/05/090522_ussr_first_congress"
+          },
+          "music_entity": null
+        },
+        {
+          "evidence_id": "ev-d986286d798c2d478301",
+          "fragment": "Рассмотрены материалы, связанные с реабилитацией лиц, необоснованно привлеченных в 1932-1933 гг. и в 1937 г. к уголовной ответственности по так называемым делам \"Союз марксистов-ленинцев\", \"Московский центр\", \"антисоветский объединенный троцкистско-зиновьевский центр\" и \"параллельный антисоветский троцкистский центр\". (СПР, выпуск 29, стр.179; Правда, 1988, 5 августа.). 5 - Совет Министров СССР принял постановления \"О мерах по увеличению производства и ускорению насыщения рынка товарами народного потребления\"; \"О мерах по улучшению торгового обслуживания населения\"; \"О мерах по коренной перестройке сферы платных услуг населению\". (СПР, выпуск 29, стр.439 и след.).\nПрезидиум Верховного Совета СССР принял указ о несоответствии закона Эстонской ССР \"О внесении изменений и до-полнений в Конституцию (Основной Закон) Эстонской ССР\" и декларации Верховного Совета Эстонской ССР о суверенитете Эстонской ССР (принятых 16 ноября 1988 г.) Конституции СССР и законам СССР (М.С.Горбачев, том 7, стр.137 и след.).",
+          "source": {
+            "source_id": "doc-cbe425970d8b2bc2f23b4762d6303b6d49624e8da674e0259e83e07937fb2213",
+            "title": "1988",
+            "url": "https://www.gorby.ru/archival/vnutrpolitika/post_2612"
+          },
+          "music_entity": null
+        },
+        {
+          "evidence_id": "ev-8377f8eb1cf2aa71ce3f",
+          "fragment": "В феврале 1987 годаСовет Министров СССРиздал постановление «О созданиикооперативовпо производству товаров народного потребления», 26 мая 1988 года был принят Закон СССР «О кооперации в СССР»,разрешивший кооперативам заниматься любыми не запрещёнными законом видами деятельности, в том числе торговлей.\nПостановленияПрезидиума Верховного Совета СССР,Совета Министров СССРи ЦК КПСС, принятые в марте 1988 года по поводу межнационального конфликта в НКАО, не привели к стабилизации положения, поскольку наиболее радикальные представители обеих конфликтующих сторон отвергали любые компромиссные предложения.\nЦК КПСС и Совет Министров СССР в срочном порядке принимают Постановление «О мерах по ускорению социально-экономического развития Нагорно-Карабахской автономной области Азербайджанской ССР в 1988—1995 годах».\n16 ноября 1988 годаВерховный Совет Эстонской ССРпринялДекларацию о государственном суверенитете Эстонской ССР, которая провозглашала верховенство эстонских законов над законами СССР.\nПостановление Совета Министров СССР № 1405 от 2 декабря 1988 года.",
+          "source": {
+            "source_id": "doc-f92f7c4ac6263a0326b2caa7e9390b91301bf877c941ce9c74af3732bc68b7e9",
+            "title": "Перестройка",
+            "url": "https://ru.wikipedia.org/wiki/%D0%9F%D0%B5%D1%80%D0%B5%D1%81%D1%82%D1%80%D0%BE%D0%B9%D0%BA%D0%B0_%D0%B2_%D0%A1%D0%A1%D0%A1%D0%A0"
+          },
+          "music_entity": null
+        }
+      ],
+      "checked_claim_id": null,
+      "checked_claim_role": null,
+      "recordings": []
+    },
+    {
+      "country_key": "RU",
+      "year": 1988,
+      "work_id": null,
+      "recording_id": null,
+      "role": "factchecker",
+      "size_bytes": 2734,
+      "selected_evidence_ids": [
+        "ev-ac9def2b4508c4ba6cb7",
+        "ev-b3edd6371df468c02ed9"
+      ],
+      "selected_recording_ids": [],
+      "excluded": [],
+      "materials": [
+        {
+          "evidence_id": "ev-ac9def2b4508c4ba6cb7",
+          "fragment": "№ п/п: 24 · Название и кинопрокатный год: Маленькая Вера (1988) · Киностудия: Киностудия им. Горького · Жанр: драма, мелодрама · Зрители (млн): 56\n№ п/п: 14 · Название и год: Кинг-Конг жив (англ. King Kong Lives, 1986) · Страна: США · Жанр: фантастика приключения · Прокат в СССР: 1988 · Зрители (млн.): 55,2",
+          "source": {
+            "source_id": "doc-1f364e5f52497ae559340acd61758c706824decae361d856effcd6ca9cc7098f",
+            "title": "Список лидеров советского кинопроката",
+            "url": "https://ru.wikipedia.org/wiki/%D0%A1%D0%BF%D0%B8%D1%81%D0%BE%D0%BA_%D0%BB%D0%B8%D0%B4%D0%B5%D1%80%D0%BE%D0%B2_%D1%81%D0%BE%D0%B2%D0%B5%D1%82%D1%81%D0%BA%D0%BE%D0%B3%D0%BE_%D0%BA%D0%B8%D0%BD%D0%BE%D0%BF%D1%80%D0%BE%D0%BA%D0%B0%D1%82%D0%B0"
+          },
+          "music_entity": null
+        },
+        {
+          "evidence_id": "ev-b3edd6371df468c02ed9",
+          "fragment": "Тогда меньше 5 миллионов зрителей собрали 55,6 процента картин, в 1987-м — уже 62,9 процента, в 1988-м — 75,9 процента, в 1989-м — 86,3 процента, в 1990-м по неполным данным — 95 процентов.",
+          "source": {
+            "source_id": "doc-837a75cf4c32ffcbcf1e6ed788b56c90f731032507e15c69908ff7ce4308768e",
+            "title": "Статистические данные посещаемости советских фильмов: 1950-1990",
+            "url": "https://www.mediagram.ru/netcat_files/108/110/h_45cc78124066ef913d3e9b37e68c73d2"
+          },
+          "music_entity": null
+        }
+      ],
+      "checked_claim_id": "check-4",
+      "checked_claim_role": "cultural_expert",
+      "recordings": []
+    },
+    {
+      "country_key": "RU",
+      "year": 1988,
+      "work_id": null,
+      "recording_id": null,
+      "role": "factchecker",
+      "size_bytes": 10240,
+      "selected_evidence_ids": [
+        "ev-2ccccc7f9e5560e977a9",
+        "ev-8377f8eb1cf2aa71ce3f",
+        "ev-d986286d798c2d478301"
+      ],
+      "selected_recording_ids": [],
+      "excluded": [],
+      "materials": [
+        {
+          "evidence_id": "ev-2ccccc7f9e5560e977a9",
+          "fragment": "С идеей конституционной реформы и альтернативных выборов выступил на XIX партконференции в начале июля 1988 года Михаил Горбачев.\nИзбирательный закон 1988 года, и в особенности институт выборов от общественных организаций, многие критиковали за несоответствие мировым стандартам демократии.",
+          "source": {
+            "source_id": "doc-f2667db685f8280c8c1d8e6abfda2f6cff2d1c2b89cceb17f2cdf96925db3473",
+            "title": "СССР, 1989-й: рождение парламента - BBC News Русская служба",
+            "url": "https://www.bbc.com/russian/russia/2009/05/090522_ussr_first_congress"
+          },
+          "music_entity": null
+        },
+        {
+          "evidence_id": "ev-8377f8eb1cf2aa71ce3f",
+          "fragment": "В феврале 1987 годаСовет Министров СССРиздал постановление «О созданиикооперативовпо производству товаров народного потребления», 26 мая 1988 года был принят Закон СССР «О кооперации в СССР»,разрешивший кооперативам заниматься любыми не запрещёнными законом видами деятельности, в том числе торговлей.\nПостановленияПрезидиума Верховного Совета СССР,Совета Министров СССРи ЦК КПСС, принятые в марте 1988 года по поводу межнационального конфликта в НКАО, не привели к стабилизации положения, поскольку наиболее радикальные представители обеих конфликтующих сторон отвергали любые компромиссные предложения.\nЦК КПСС и Совет Министров СССР в срочном порядке принимают Постановление «О мерах по ускорению социально-экономического развития Нагорно-Карабахской автономной области Азербайджанской ССР в 1988—1995 годах».\n16 ноября 1988 годаВерховный Совет Эстонской ССРпринялДекларацию о государственном суверенитете Эстонской ССР, которая провозглашала верховенство эстонских законов над законами СССР.\nПостановление Совета Министров СССР № 1405 от 2 декабря 1988 года.",
+          "source": {
+            "source_id": "doc-f92f7c4ac6263a0326b2caa7e9390b91301bf877c941ce9c74af3732bc68b7e9",
+            "title": "Перестройка",
+            "url": "https://ru.wikipedia.org/wiki/%D0%9F%D0%B5%D1%80%D0%B5%D1%81%D1%82%D1%80%D0%BE%D0%B9%D0%BA%D0%B0_%D0%B2_%D0%A1%D0%A1%D0%A1%D0%A0"
+          },
+          "music_entity": null
+        },
+        {
+          "evidence_id": "ev-d986286d798c2d478301",
+          "fragment": "Рассмотрены материалы, связанные с реабилитацией лиц, необоснованно привлеченных в 1932-1933 гг. и в 1937 г. к уголовной ответственности по так называемым делам \"Союз марксистов-ленинцев\", \"Московский центр\", \"антисоветский объединенный троцкистско-зиновьевский центр\" и \"параллельный антисоветский троцкистский центр\". (СПР, выпуск 29, стр.179; Правда, 1988, 5 августа.). 5 - Совет Министров СССР принял постановления \"О мерах по увеличению производства и ускорению насыщения рынка товарами народного потребления\"; \"О мерах по улучшению торгового обслуживания населения\"; \"О мерах по коренной перестройке сферы платных услуг населению\". (СПР, выпуск 29, стр.439 и след.).\nПрезидиум Верховного Совета СССР принял указ о несоответствии закона Эстонской ССР \"О внесении изменений и до-полнений в Конституцию (Основной Закон) Эстонской ССР\" и декларации Верховного Совета Эстонской ССР о суверенитете Эстонской ССР (принятых 16 ноября 1988 г.) Конституции СССР и законам СССР (М.С.Горбачев, том 7, стр.137 и след.).",
+          "source": {
+            "source_id": "doc-cbe425970d8b2bc2f23b4762d6303b6d49624e8da674e0259e83e07937fb2213",
+            "title": "1988",
+            "url": "https://www.gorby.ru/archival/vnutrpolitika/post_2612"
+          },
+          "music_entity": null
+        }
+      ],
+      "checked_claim_id": "check-5",
+      "checked_claim_role": "political_scientist",
+      "recordings": []
+    },
+    {
+      "country_key": "RU",
+      "year": 1988,
+      "work_id": null,
+      "recording_id": null,
+      "role": "factchecker",
+      "size_bytes": 2328,
+      "selected_evidence_ids": [
+        "ev-8377f8eb1cf2aa71ce3f"
+      ],
+      "selected_recording_ids": [],
+      "excluded": [],
+      "materials": [
+        {
+          "evidence_id": "ev-8377f8eb1cf2aa71ce3f",
+          "fragment": "В феврале 1987 годаСовет Министров СССРиздал постановление «О созданиикооперативовпо производству товаров народного потребления», 26 мая 1988 года был принят Закон СССР «О кооперации в СССР»,разрешивший кооперативам заниматься любыми не запрещёнными законом видами деятельности, в том числе торговлей.\nПостановленияПрезидиума Верховного Совета СССР,Совета Министров СССРи ЦК КПСС, принятые в марте 1988 года по поводу межнационального конфликта в НКАО, не привели к стабилизации положения, поскольку наиболее радикальные представители обеих конфликтующих сторон отвергали любые компромиссные предложения.\nЦК КПСС и Совет Министров СССР в срочном порядке принимают Постановление «О мерах по ускорению социально-экономического развития Нагорно-Карабахской автономной области Азербайджанской ССР в 1988—1995 годах».\n16 ноября 1988 годаВерховный Совет Эстонской ССРпринялДекларацию о государственном суверенитете Эстонской ССР, которая провозглашала верховенство эстонских законов над законами СССР.\nПостановление Совета Министров СССР № 1405 от 2 декабря 1988 года.",
+          "source": {
+            "source_id": "doc-f92f7c4ac6263a0326b2caa7e9390b91301bf877c941ce9c74af3732bc68b7e9",
+            "title": "Перестройка",
+            "url": "https://ru.wikipedia.org/wiki/%D0%9F%D0%B5%D1%80%D0%B5%D1%81%D1%82%D1%80%D0%BE%D0%B9%D0%BA%D0%B0_%D0%B2_%D0%A1%D0%A1%D0%A1%D0%A0"
+          },
+          "music_entity": null
+        }
+      ],
+      "checked_claim_id": "check-6",
+      "checked_claim_role": "political_scientist",
+      "recordings": []
+    }
+  ],
+  "factchecks": [
+    {
+      "publication_status": "verified",
+      "ref": 1,
+      "role": "musicologist",
+      "context_ref": "check-1",
+      "published_claim_id": "claim-1",
+      "cited_evidence_ids": [
+        "ev-e5abbe3c751fdbdc4aa9",
+        "ev-e176fb504d024e21439a"
+      ],
+      "verdict_evidence_ids": [
+        "ev-e5abbe3c751fdbdc4aa9",
+        "ev-e176fb504d024e21439a"
+      ],
+      "support_lines": [],
+      "support_ids": [],
+      "verdict": "supported",
+      "status": "ok",
+      "diagnostic_code": null,
+      "stage": "published",
+      "checked_source_ids": [
+        "doc-268baaed6c1d058c99d26cb73008a9bdfbd1102499e8947ae3a46f2b9fbb2866",
+        "doc-5092e48d6eacc46644a2be73819235250367be9023c2de2debbc723e58489018"
+      ],
+      "compound_group": null
+    },
+    {
+      "publication_status": "verified",
+      "ref": 2,
+      "role": "musicologist",
+      "context_ref": "check-1",
+      "published_claim_id": "claim-2",
+      "cited_evidence_ids": [
+        "ev-e5abbe3c751fdbdc4aa9"
+      ],
+      "verdict_evidence_ids": [
+        "ev-e5abbe3c751fdbdc4aa9"
+      ],
+      "support_lines": [],
+      "support_ids": [],
+      "verdict": "supported",
+      "status": "ok",
+      "diagnostic_code": null,
+      "stage": "published",
+      "checked_source_ids": [
+        "doc-268baaed6c1d058c99d26cb73008a9bdfbd1102499e8947ae3a46f2b9fbb2866"
+      ],
+      "compound_group": null
+    },
+    {
+      "publication_status": "verified",
+      "ref": 3,
+      "role": "historian",
+      "context_ref": "check-2",
+      "published_claim_id": "claim-3",
+      "cited_evidence_ids": [
+        "kino-1988-E4"
+      ],
+      "verdict_evidence_ids": [
+        "kino-1988-E4"
+      ],
+      "support_lines": [],
+      "support_ids": [],
+      "verdict": "supported",
+      "status": "ok",
+      "diagnostic_code": null,
+      "stage": "published",
+      "checked_source_ids": [
+        "kino-1988-S4"
+      ],
+      "compound_group": null
+    },
+    {
+      "publication_status": "verified",
+      "ref": 4,
+      "role": "historian",
+      "context_ref": "check-2",
+      "published_claim_id": "claim-4",
+      "cited_evidence_ids": [
+        "ev-ddbe8018c3d3f13b9796"
+      ],
+      "verdict_evidence_ids": [
+        "ev-ddbe8018c3d3f13b9796"
+      ],
+      "support_lines": [],
+      "support_ids": [],
+      "verdict": "supported",
+      "status": "ok",
+      "diagnostic_code": null,
+      "stage": "published",
+      "checked_source_ids": [
+        "doc-6cca1ddac34dbf7b0feaa8dad1add1f338d3a7e9d5c622bb27ab1b0e50a6e046"
+      ],
+      "compound_group": null
+    },
+    {
+      "publication_status": "verified",
+      "ref": 5,
+      "role": "historian",
+      "context_ref": "check-2",
+      "published_claim_id": "claim-5",
+      "cited_evidence_ids": [
+        "ev-ddbe8018c3d3f13b9796"
+      ],
+      "verdict_evidence_ids": [
+        "ev-ddbe8018c3d3f13b9796"
+      ],
+      "support_lines": [],
+      "support_ids": [],
+      "verdict": "supported",
+      "status": "ok",
+      "diagnostic_code": null,
+      "stage": "published",
+      "checked_source_ids": [
+        "doc-6cca1ddac34dbf7b0feaa8dad1add1f338d3a7e9d5c622bb27ab1b0e50a6e046"
+      ],
+      "compound_group": null
+    },
+    {
+      "publication_status": "verified",
+      "ref": 6,
+      "role": "historian",
+      "context_ref": "check-2",
+      "published_claim_id": "claim-6",
+      "cited_evidence_ids": [
+        "ev-ddbe8018c3d3f13b9796"
+      ],
+      "verdict_evidence_ids": [
+        "ev-ddbe8018c3d3f13b9796"
+      ],
+      "support_lines": [],
+      "support_ids": [],
+      "verdict": "supported",
+      "status": "ok",
+      "diagnostic_code": null,
+      "stage": "published",
+      "checked_source_ids": [
+        "doc-6cca1ddac34dbf7b0feaa8dad1add1f338d3a7e9d5c622bb27ab1b0e50a6e046"
+      ],
+      "compound_group": null
+    },
+    {
+      "publication_status": "verified",
+      "ref": 7,
+      "role": "historian",
+      "context_ref": "check-2",
+      "published_claim_id": "claim-7",
+      "cited_evidence_ids": [
+        "ev-c5495ad60e636073a1d7"
+      ],
+      "verdict_evidence_ids": [
+        "ev-c5495ad60e636073a1d7"
+      ],
+      "support_lines": [],
+      "support_ids": [],
+      "verdict": "supported",
+      "status": "ok",
+      "diagnostic_code": null,
+      "stage": "published",
+      "checked_source_ids": [
+        "doc-1a66dc745d48acfd8acf5036b84889f3ed7f7003a3faab11baf37311ca5ac07a"
+      ],
+      "compound_group": null
+    },
+    {
+      "publication_status": "verified",
+      "ref": 8,
+      "role": "cultural_expert",
+      "context_ref": "check-4",
+      "published_claim_id": "claim-8",
+      "cited_evidence_ids": [
+        "ev-ac9def2b4508c4ba6cb7",
+        "ev-b3edd6371df468c02ed9"
+      ],
+      "verdict_evidence_ids": [
+        "ev-ac9def2b4508c4ba6cb7",
+        "ev-b3edd6371df468c02ed9"
+      ],
+      "support_lines": [],
+      "support_ids": [],
+      "verdict": "supported",
+      "status": "ok",
+      "diagnostic_code": null,
+      "stage": "published",
+      "checked_source_ids": [
+        "doc-1f364e5f52497ae559340acd61758c706824decae361d856effcd6ca9cc7098f",
+        "doc-837a75cf4c32ffcbcf1e6ed788b56c90f731032507e15c69908ff7ce4308768e"
+      ],
+      "compound_group": null
+    },
+    {
+      "publication_status": "blocked",
+      "ref": 9,
+      "role": "cultural_expert",
+      "context_ref": "check-4",
+      "published_claim_id": null,
+      "cited_evidence_ids": [
+        "ev-ac9def2b4508c4ba6cb7"
+      ],
+      "verdict_evidence_ids": [
+        "ev-ac9def2b4508c4ba6cb7"
+      ],
+      "support_lines": [],
+      "support_ids": [],
+      "verdict": "insufficient",
+      "status": "ok",
+      "diagnostic_code": "MISSING_RECOGNITION",
+      "stage": "validation",
+      "checked_source_ids": [
+        "doc-1f364e5f52497ae559340acd61758c706824decae361d856effcd6ca9cc7098f"
+      ],
+      "compound_group": null
+    },
+    {
+      "publication_status": "verified",
+      "ref": 10,
+      "role": "cultural_expert",
+      "context_ref": "check-4",
+      "published_claim_id": "claim-9",
+      "cited_evidence_ids": [
+        "ev-ac9def2b4508c4ba6cb7"
+      ],
+      "verdict_evidence_ids": [
+        "ev-ac9def2b4508c4ba6cb7"
+      ],
+      "support_lines": [],
+      "support_ids": [],
+      "verdict": "supported",
+      "status": "ok",
+      "diagnostic_code": null,
+      "stage": "published",
+      "checked_source_ids": [
+        "doc-1f364e5f52497ae559340acd61758c706824decae361d856effcd6ca9cc7098f"
+      ],
+      "compound_group": null
+    },
+    {
+      "publication_status": "verified",
+      "ref": 11,
+      "role": "economist",
+      "context_ref": "check-3",
+      "published_claim_id": "claim-10",
+      "cited_evidence_ids": [
+        "ev-401be8fa682ebf8181c0"
+      ],
+      "verdict_evidence_ids": [
+        "ev-401be8fa682ebf8181c0"
+      ],
+      "support_lines": [],
+      "support_ids": [],
+      "verdict": "supported",
+      "status": "ok",
+      "diagnostic_code": null,
+      "stage": "published",
+      "checked_source_ids": [
+        "doc-13e03925e7967b8f35145e2e735494b537223e385f0c247bcd9a8910e2628cfc"
+      ],
+      "compound_group": null
+    },
+    {
+      "publication_status": "blocked",
+      "ref": 12,
+      "role": "economist",
+      "context_ref": "check-3",
+      "published_claim_id": null,
+      "cited_evidence_ids": [
+        "ev-401be8fa682ebf8181c0"
+      ],
+      "verdict_evidence_ids": [
+        "ev-401be8fa682ebf8181c0"
+      ],
+      "support_lines": [],
+      "support_ids": [],
+      "verdict": "insufficient",
+      "status": "ok",
+      "diagnostic_code": "MISSING_CAUSAL_EVIDENCE",
+      "stage": "validation",
+      "checked_source_ids": [
+        "doc-13e03925e7967b8f35145e2e735494b537223e385f0c247bcd9a8910e2628cfc"
+      ],
+      "compound_group": null
+    },
+    {
+      "publication_status": "verified",
+      "ref": 13,
+      "role": "economist",
+      "context_ref": "check-3",
+      "published_claim_id": "claim-11",
+      "cited_evidence_ids": [
+        "ev-401be8fa682ebf8181c0"
+      ],
+      "verdict_evidence_ids": [
+        "ev-401be8fa682ebf8181c0"
+      ],
+      "support_lines": [],
+      "support_ids": [],
+      "verdict": "supported",
+      "status": "ok",
+      "diagnostic_code": null,
+      "stage": "published",
+      "checked_source_ids": [
+        "doc-13e03925e7967b8f35145e2e735494b537223e385f0c247bcd9a8910e2628cfc"
+      ],
+      "compound_group": null
+    },
+    {
+      "publication_status": "verified",
+      "ref": 14,
+      "role": "political_scientist",
+      "context_ref": "check-5",
+      "published_claim_id": "claim-12",
+      "cited_evidence_ids": [
+        "ev-2ccccc7f9e5560e977a9"
+      ],
+      "verdict_evidence_ids": [
+        "ev-2ccccc7f9e5560e977a9"
+      ],
+      "support_lines": [],
+      "support_ids": [],
+      "verdict": "supported",
+      "status": "ok",
+      "diagnostic_code": null,
+      "stage": "published",
+      "checked_source_ids": [
+        "doc-f2667db685f8280c8c1d8e6abfda2f6cff2d1c2b89cceb17f2cdf96925db3473"
+      ],
+      "compound_group": null
+    },
+    {
+      "publication_status": "blocked",
+      "ref": 15,
+      "role": "political_scientist",
+      "context_ref": "check-5",
+      "published_claim_id": null,
+      "cited_evidence_ids": [
+        "ev-2ccccc7f9e5560e977a9"
+      ],
+      "verdict_evidence_ids": [
+        "ev-2ccccc7f9e5560e977a9"
+      ],
+      "support_lines": [],
+      "support_ids": [],
+      "verdict": "insufficient",
+      "status": "ok",
+      "diagnostic_code": "MISSING_CAUSAL_EVIDENCE",
+      "stage": "validation",
+      "checked_source_ids": [
+        "doc-f2667db685f8280c8c1d8e6abfda2f6cff2d1c2b89cceb17f2cdf96925db3473"
+      ],
+      "compound_group": null
+    },
+    {
+      "publication_status": "verified",
+      "ref": 16,
+      "role": "political_scientist",
+      "context_ref": "check-5",
+      "published_claim_id": "claim-13",
+      "cited_evidence_ids": [
+        "ev-d986286d798c2d478301"
+      ],
+      "verdict_evidence_ids": [
+        "ev-d986286d798c2d478301"
+      ],
+      "support_lines": [],
+      "support_ids": [],
+      "verdict": "supported",
+      "status": "ok",
+      "diagnostic_code": null,
+      "stage": "published",
+      "checked_source_ids": [
+        "doc-cbe425970d8b2bc2f23b4762d6303b6d49624e8da674e0259e83e07937fb2213"
+      ],
+      "compound_group": null
+    },
+    {
+      "publication_status": "verified",
+      "ref": 17,
+      "role": "political_scientist",
+      "context_ref": "check-5",
+      "published_claim_id": "claim-14",
+      "cited_evidence_ids": [
+        "ev-d986286d798c2d478301",
+        "ev-8377f8eb1cf2aa71ce3f"
+      ],
+      "verdict_evidence_ids": [
+        "ev-d986286d798c2d478301",
+        "ev-8377f8eb1cf2aa71ce3f"
+      ],
+      "support_lines": [],
+      "support_ids": [],
+      "verdict": "supported",
+      "status": "ok",
+      "diagnostic_code": null,
+      "stage": "published",
+      "checked_source_ids": [
+        "doc-cbe425970d8b2bc2f23b4762d6303b6d49624e8da674e0259e83e07937fb2213",
+        "doc-f92f7c4ac6263a0326b2caa7e9390b91301bf877c941ce9c74af3732bc68b7e9"
+      ],
+      "compound_group": null
+    },
+    {
+      "publication_status": "verified",
+      "ref": 18,
+      "role": "political_scientist",
+      "context_ref": "check-5",
+      "published_claim_id": "claim-15",
+      "cited_evidence_ids": [
+        "ev-8377f8eb1cf2aa71ce3f"
+      ],
+      "verdict_evidence_ids": [
+        "ev-8377f8eb1cf2aa71ce3f"
+      ],
+      "support_lines": [],
+      "support_ids": [],
+      "verdict": "supported",
+      "status": "ok",
+      "diagnostic_code": null,
+      "stage": "published",
+      "checked_source_ids": [
+        "doc-f92f7c4ac6263a0326b2caa7e9390b91301bf877c941ce9c74af3732bc68b7e9"
+      ],
+      "compound_group": null
+    },
+    {
+      "publication_status": "verified",
+      "ref": 19,
+      "role": "political_scientist",
+      "context_ref": "check-6",
+      "published_claim_id": "claim-16",
+      "cited_evidence_ids": [
+        "ev-8377f8eb1cf2aa71ce3f"
+      ],
+      "verdict_evidence_ids": [
+        "ev-8377f8eb1cf2aa71ce3f"
+      ],
+      "support_lines": [],
+      "support_ids": [],
+      "verdict": "supported",
+      "status": "ok",
+      "diagnostic_code": null,
+      "stage": "published",
+      "checked_source_ids": [
+        "doc-f92f7c4ac6263a0326b2caa7e9390b91301bf877c941ce9c74af3732bc68b7e9"
+      ],
+      "compound_group": null
+    }
+  ],
+  "model_calls": 17,
+  "tool_calls": 5,
+  "blocked_claims": 3,
+  "verified_claims": 16,
+  "formed_claims": 19,
+  "contradicted_claims": 0,
+  "insufficient_claims": 3,
+  "technical_errors": 0,
+  "source_linked_claims": 0,
+  "source_count": 14,
+  "unavailable_sources": [],
+  "elapsed_ms": 34453,
+  "token_usage": {
+    "prompt_tokens": 14061,
+    "completion_tokens": 2370,
+    "measured_calls": 17
+  },
+  "context_cache": null,
+  "timing": {
+    "ttfvr_ms": 13844,
+    "total_ms": 34453,
+    "outcome": "partial"
+  }
+}

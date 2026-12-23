@@ -5,10 +5,45 @@ import { errorText, getCatalog, getEras } from './api'
 import { useInvestigation } from './useInvestigation'
 
 const initialEra: Era = { country_key: 'RU', year: 1988 }
+const ERA_STORAGE_KEY = 'melodia.selected-era.v1'
+
+function restoreEra(): Era {
+  try {
+    const raw = localStorage.getItem(ERA_STORAGE_KEY)
+    if (!raw) return initialEra
+
+    const saved = JSON.parse(raw)
+
+    if (
+      saved &&
+      ['RU', 'US', 'ENGLAND'].includes(saved.country_key) &&
+      Number.isInteger(saved.year) &&
+      saved.year >= 1960 &&
+      saved.year <= 2020
+    ) {
+      return {
+        country_key: saved.country_key,
+        year: saved.year,
+      }
+    }
+  } catch {
+    // Storage may be unavailable or corrupted.
+  }
+
+  return initialEra
+}
+
+function persistEra(era: Era) {
+  try {
+    localStorage.setItem(ERA_STORAGE_KEY, JSON.stringify(era))
+  } catch {
+    // Storage failure must not prevent navigation.
+  }
+}
 const sameEra = (a: Era, b: Era) => a.country_key === b.country_key && a.year === b.year
 
-export function useEra(researchEnabled = true) {
-  const [era, setEra] = useState(initialEra)
+export function useEra(researchEnabled = true, session = 0) {
+  const [era, setEra] = useState<Era>(restoreEra)
   const [recordings, setRecordings] = useState<Recording[] | null>(null)
   const [recordingId, setRecordingId] = useState('')
   const [catalogError, setCatalogError] = useState('')
@@ -20,7 +55,9 @@ export function useEra(researchEnabled = true) {
     if (!catalogReady) return null
     return focus ? { ...era, recording_id: focus } : era
   }, [era, focus, catalogReady])
-  const { investigation, retryResearch, cancelResearch } = useInvestigation(researchEnabled ? query : null)
+  const { investigation, cancelResearch, requestResearch } = useInvestigation(researchEnabled ? query : null, {
+    reuse: true, session,
+  })
   const [randomBusy, setRandomBusy] = useState(false)
   const [randomError, setRandomError] = useState('')
   const catalog = useRef<AbortController | null>(null)
@@ -35,6 +72,7 @@ export function useEra(researchEnabled = true) {
     setRecordings(null)
     setRecordingId('')
     setCatalogError('')
+    persistEra(next)
     setEra(next)
   }
 
@@ -68,7 +106,6 @@ export function useEra(researchEnabled = true) {
       }
       const next = options[Math.floor(Math.random() * options.length)]
       choose(next)
-      if (sameEra(next, era)) retryResearch()
     } catch (error) {
       if (!controller.signal.aborted) setRandomError(errorText(error))
     } finally {
@@ -81,9 +118,14 @@ export function useEra(researchEnabled = true) {
     setCatalogAttempt(value => value + 1)
   }
 
+  function chooseRecording(id: string) {
+    if (id === focus) return
+    setRecordingId(id)
+  }
+
   return {
     era, recordings, selected,
     catalogError, investigation, randomBusy, randomError, choose, chooseRandom,
-    setRecordingId, retryResearch, cancelResearch, retryCatalog,
+    setRecordingId: chooseRecording, cancelResearch, retryCatalog, requestResearch,
   }
 }

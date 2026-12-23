@@ -47,6 +47,17 @@ class GatedModel(FakeLLM):
         return super().complete(*args, **kwargs)
 
 
+class FixtureJudge(FakeLLM):
+    def __init__(self, replies):
+        super().__init__([])
+        self.by_claim = {reply.tool_call.arguments["claim_id"]: reply for reply in replies}
+
+    def complete(self, messages, **kwargs):
+        self.calls += 1
+        claim = json.loads(messages[-1]["content"])["claim"]
+        return self.by_claim[claim["claim_id"]]
+
+
 class Models:
     def __init__(self, repo):
         self.repo = repo
@@ -92,6 +103,8 @@ class Models:
             ]
         if role in self.failed_roles:
             model = UnavailableModel([])
+        elif role == "factchecker":
+            model = FixtureJudge(replies)
         elif (era.country_key, role) in self.gates:
             model = GatedModel(replies, *self.gates[era.country_key, role])
         else:
@@ -154,7 +167,7 @@ def test_health_and_swagger_do_not_call_model(client, components):
     schema = client.get("/openapi.json").json()
     assert set(schema["paths"]) == {
         "/api/health", "/api/catalog", "/api/catalog/eras", "/api/research",
-        "/api/research/stream", "/api/research/classical/stream", "/api/playback",
+        "/api/research/stream", "/api/research/context", "/api/research/classical/stream", "/api/playback",
         "/api/auth/google/login", "/api/auth/google/callback", "/api/auth/me", "/api/auth/logout",
     }
     stream = schema["paths"]["/api/research/stream"]["post"]["responses"]
@@ -227,11 +240,11 @@ def test_blocked_draft_does_not_make_fully_covered_research_partial(client, comp
             })
             model.replies.append(LLMReply(content=json.dumps(result)))
         elif role == "factchecker":
-            model.replies.insert(ACTIVE_ROLES.index("economist") + 1, LLMReply(
+            model.by_claim["extra-draft"] = LLMReply(
                 tool_call=ToolCall("submit_verdict", {
                     "claim_id": "extra-draft", "status": "insufficient", "evidence_ids": [], "reason": PRIVATE,
                 }),
-            ))
+            )
         return model
 
     client.app.state.research.model_factory = factory
@@ -257,7 +270,7 @@ def test_full_success_requires_a_published_claim_from_each_role(client, componen
                 answer.update(status="empty", reason_code="NO_FINDINGS")
             model.replies.append(LLMReply(content=json.dumps(answer)))
         elif role == "factchecker":
-            del model.replies[ACTIVE_ROLES.index(missing_role)]
+            del model.by_claim[f"{PRIVATE}-{missing_role}"]
         return model
 
     client.app.state.research.model_factory = factory
@@ -296,6 +309,7 @@ def test_boundary_years_and_empty_era(client, year):
     assert response.status_code == 200
     result = response.json()
     assert result["status"] == result["verification_status"] == "empty"
+    assert result["timing"]["ttfvr_ms"] is None
     assert all(agent["status"] == "empty" for agent in result["agents"])
     assert result["recordings"] == result["published_claims"] == []
 
@@ -341,13 +355,14 @@ def test_packaged_catalog_multi_recording_selection_isolates_research(client, co
         assert result["recording_id"] == params["recording_id"]
         context = next(row for row in result["context_inspector"] if row["role"] == "musicologist")
         assert context["selected_recording_ids"] == [params["recording_id"]]
-        assert set(context["selected_evidence_ids"]) == set(recording["evidence_ids"])
+        assert context["selected_evidence_ids"]
+        assert set(context["selected_evidence_ids"]).issubset(recording["evidence_ids"])
         results.append(result)
     assert results[0]["run_id"] != results[1]["run_id"]
     assert all(claim["recording_id"] != listed[0]["recording_id"] for claim in results[1]["published_claims"])
     playback = client.post("/api/playback", json={**era, "recording_id": "kino-1982-vosmiklassnitsa"})
     assert playback.status_code == 200 and playback.json()["sources"][0]["provider"] == "youtube"
-    assert playback.json()["search_available"] is False
+    assert playback.json()["search_available"] is True
     assert playback.json()["sources"][0]["verification"] == "playback_verified"
     wrong_era = {**era, "year": 1981, "recording_id": listed[0]["recording_id"]}
     assert client.post("/api/playback", json=wrong_era).status_code == 404
@@ -406,19 +421,42 @@ def test_playback_priority_exclusions_and_unknown_era(client, components):
     assert result["status"] == "unavailable" and result["sources"] == []
 
 
+def test_unreviewed_playback_is_searched_for_a_packaged_recording(client, components):
+    seed_builtin(components[0])
+    body = {"country_key": "US", "year": 1993, "recording_id": "wd-q4769551"}
+    result = client.post("/api/playback", json=body).json()
+    assert result["sources"][0]["provider"] == "rutube"
+    assert result["sources"][0]["verification"] == "source_found"
+    fallback = client.post("/api/playback", json={**body, "excluded_providers": ["rutube"]}).json()
+    assert fallback["sources"][0]["provider"] == "youtube"
+
+
 def test_sse_sequence_and_single_shared_result(client, components):
     events = sse_events(client.post("/api/research/stream", json=ENGLAND))
     names = [name for name, _ in events]
     assert names[0] == "research_started"
     assert names[-2:] == ["verification_finished", "research_finished"]
     assert len(terminal_events(events)) == 1
-    assert names.index("verification_started") > max(i for i, name in enumerate(names) if name == "agent_finished")
+    assert names.index("verification_started") < max(i for i, name in enumerate(names) if name == "agent_finished")
+    starts = [data["role"] for name, data in events if name == "agent_started"]
+    assert starts[0] == "musicologist" and set(starts) == set(ACTIVE_ROLES)
+    running = set()
+    for name, data in events:
+        if name == "agent_started":
+            running.add(data["role"])
+            assert len(running) <= 2
+        if name == "agent_finished":
+            running.remove(data["role"])
+    categories = [data for name, data in events if name == "category_processed"]
+    assert [data["role"] for data in categories] == list(ACTIVE_ROLES)
     for role in ACTIVE_ROLES:
         assert [name for name, data in events if data.get("role") == role] == [
             "agent_started", "model_started", "model_finished", "tool_started", "tool_finished",
-            "model_started", "model_finished", "agent_finished",
+            "model_started", "model_finished", "agent_preparing", "agent_finished", "category_processed",
         ]
     result = events[-1][1]
+    assert result["published_claims"] == [claim for item in categories for claim in item["claims"]]
+    assert result["timing"]["ttfvr_ms"] == categories[0]["run_elapsed_ms"] < result["timing"]["total_ms"]
     assert result["status"] == result["verification_status"] == "ok"
     assert [data for _, data in events[1:-1]] == result["agent_trace"]
     assert all(data["run_id"] == result["run_id"] for _, data in events)
@@ -519,7 +557,9 @@ def test_sse_disconnect_keeps_slot_until_inflight_calls_return(components):
         async with app.router.lifespan_context(app):
             task = asyncio.create_task(app(scope, incoming.get, send))
             try:
-                assert all(await asyncio.gather(*(asyncio.to_thread(event.wait, 5) for event in entered)))
+                assert await asyncio.to_thread(entered[0].wait, 5)
+                assert await asyncio.to_thread(entered[1].wait, 5)
+                assert not any(event.is_set() for event in entered[2:])
                 assert any(b"event: model_started" in message.get("body", b"") for message in sent)
                 incoming.put_nowait({"type": "http.disconnect"})
                 await asyncio.wait_for(task, 2)
@@ -531,7 +571,8 @@ def test_sse_disconnect_keeps_slot_until_inflight_calls_return(components):
         assert all(b"event: research_finished" not in msg.get("body", b"") for msg in sent)
 
     asyncio.run(scenario())
-    assert len(models.instances) == 6
+    assert len(models.instances) == 3
+    assert app.state.research.cancelled_runs == 1
     assert all(model.calls == (0 if role == "factchecker" else 1)
                for _, role, model in models.instances)
 
@@ -542,6 +583,31 @@ def test_sse_disconnect_keeps_slot_until_inflight_calls_return(components):
 
     asyncio.run(restart())
     assert len(models.started) == 2
+
+
+def test_publishes_first_verified_category_while_last_subject_is_blocked(client, components):
+    models = components[2]
+    entered, release, published = Event(), Event(), Event()
+    models.gates[("ENGLAND", "political_scientist")] = (entered, release)
+
+    async def scenario():
+        def capture(name, data):
+            if name == "category_processed" and data.role == "musicologist" and data.claims:
+                published.set()
+
+        service = client.app.state.research
+        job = service.start(EraRequest(**ENGLAND), capture)
+        try:
+            assert await asyncio.to_thread(entered.wait, 5)
+            assert await asyncio.to_thread(published.wait, 5)
+            assert not job.result.done()
+        finally:
+            release.set()
+        outcome = await asyncio.wait_for(job.result, 5)
+        assert outcome.timing.ttfvr_ms < outcome.timing.total_ms
+        assert [event.role for event in outcome.agent_trace if event.event == "category_processed"] == list(ACTIVE_ROLES)
+
+    asyncio.run(scenario())
 
 
 @pytest.mark.parametrize("failure", ["exception", "timeout"])

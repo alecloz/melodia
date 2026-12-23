@@ -92,23 +92,15 @@ def test_unknown_evidence(registry):
 
     execution = AgentHarness(llm).run(registry)
 
-    assert execution.result.status == "invalid"
-    assert execution.result.reason_code == "UNKNOWN_EVIDENCE"
-    assert execution.result.claims == []
+    assert execution.result.claims[0].evidence_ids == []
 
 
-def test_repair_revalidates_exact_references_and_does_not_guess_a_replacement(registry):
-    llm = FakeLLM([tool_reply(), answer_reply("other-role"), answer_reply("still-invalid")])
+def test_untrusted_reference_is_not_guessed_or_sent_back_for_repair(registry):
+    llm = FakeLLM([tool_reply(), answer_reply("other-role"), answer_reply()])
     llm.supports_result_repair = True
     execution = AgentHarness(llm).run(registry)
-    assert execution.model_calls == 3 and execution.tool_calls == 1
-    assert execution.result.reason_code == "UNKNOWN_EVIDENCE" and execution.result.claims == []
-
-    llm = FakeLLM([tool_reply(), answer_reply("typo"), answer_reply()])
-    llm.supports_result_repair = True
-    execution = AgentHarness(llm).run(registry)
-    assert execution.model_calls == 3 and execution.result.status == "ok"
-    assert execution.result.claims[0].evidence_ids == ["queen-1975-E1"]
+    assert execution.model_calls == 2 and execution.tool_calls == 1
+    assert execution.result.claims[0].evidence_ids == []
 
 
 def test_transient_failure_has_one_retry_within_the_original_call_budget(registry):

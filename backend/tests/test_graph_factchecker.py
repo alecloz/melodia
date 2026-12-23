@@ -113,22 +113,10 @@ def research_llm(role):
     ])
 
 
-def verdict_reply(status, evidence_id):
-    return LLMReply(
-        tool_call=ToolCall(
-            name="submit_verdict",
-            arguments={
-                "claim_id": "C1",
-                "status": status,
-                "evidence_ids": (
-                    [evidence_id]
-                    if evidence_id
-                    else []
-                ),
-                "reason": "Synthetic verdict",
-            },
-        )
-    )
+def verdict_reply(status):
+    return LLMReply(tool_call=ToolCall("submit_verdicts", {
+        "verdicts": [{"id": 1, "verdict": status.upper()}],
+    }))
 
 
 def build_graph(repository, verdicts=None):
@@ -155,8 +143,8 @@ def test_only_supported_claim_is_published(
     graph = build_graph(
         repository,
         [
-            verdict_reply("supported", "E1"),
-            verdict_reply("contradicted", "E2"),
+            verdict_reply("supported"),
+            verdict_reply("contradicted"),
         ],
     )
 
@@ -184,8 +172,8 @@ def test_unverified_claims_are_blocked(
     graph = build_graph(
         repository,
         [
-            verdict_reply("insufficient", None),
-            verdict_reply("contradicted", "E2"),
+            verdict_reply("insufficient"),
+            verdict_reply("contradicted"),
         ],
     )
 
@@ -202,7 +190,7 @@ def test_partial_verification_failure(
 ):
     graph = build_graph(
         repository,
-        [verdict_reply("supported", "E1")],
+        [verdict_reply("supported")],
     )
 
     result = graph.run(era)
@@ -215,7 +203,7 @@ def test_partial_verification_failure(
     second = result.checked_claims[1]
 
     assert second.verification.status == "error"
-    assert second.verification.reason_code == "MODEL_ERROR"
+    assert second.verification.reason_code == "LLM_UNAVAILABLE"
     assert not second.publishable
 
 
@@ -258,8 +246,8 @@ def test_equal_claim_ids_from_independent_roles(
     graph = build_graph(
         repository,
         [
-            verdict_reply("supported", "E1"),
-            verdict_reply("supported", "E2"),
+            verdict_reply("supported"),
+            verdict_reply("supported"),
         ],
     )
 

@@ -64,14 +64,9 @@ def make_claim():
     )
 
 
-def test_claim_requires_evidence():
-    with pytest.raises(ValidationError):
-        Claim(
-            claim_id="C1",
-            role="musicologist",
-            text="Test claim",
-            evidence_ids=[],
-        )
+def test_unbound_claim_keeps_text_for_source_missing_diagnostic():
+    claim = Claim(claim_id="C1", role="musicologist", text="Test claim")
+    assert claim.evidence_ids == []
 
 
 def test_successful_role_result():

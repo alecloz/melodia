@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from pydantic import TypeAdapter
 
 from backend.app.agents.contracts import ResearchScope, Role
+from backend.app.agents.locator import addresses, creation_sources
 from backend.app.catalog.repository import CatalogRepository
 
 
@@ -94,6 +95,12 @@ class ContextBuilder:
             request,
             role,
         )
+        target = getattr(self.repository, "recording", None) if role == "musicologist" else None
+        if target is not None:
+            # Keep the song identity in the same byte budget as its citations.
+            priority = set(creation_sources([item.model_dump() for item in materials]))
+            materials = sorted(materials, key=lambda item: (item.evidence_id not in priority,
+                                                            item.music_entity not in {"composition", "recording"}))
 
         for evidence in materials:
 
@@ -107,11 +114,20 @@ class ContextBuilder:
                 )
                 continue
 
-            payload["evidence"].append(
-                evidence.model_dump(mode="json")
-            )
-
-            if not self._fits(payload):
+            row = evidence.model_dump(mode="json")
+            row["fragment_ids"] = addresses(evidence.evidence_id, evidence.fragment)
+            if target is not None and evidence.evidence_id in priority:
+                row["review_first"] = "composition_creation"
+            payload["evidence"].append(row)
+            if target is not None:
+                ids = [row["evidence_id"] for row in payload["evidence"]
+                       if row.get("music_entity") not in {"album", "artist"}]
+                payload["recordings"] = [target.model_dump(mode="json", exclude={"approved_playback"}) | {
+                    "evidence_ids": ids,
+                }]
+            fits = self._fits(payload)
+            payload["recordings"] = []
+            if not fits:
                 payload["evidence"].pop()
 
                 excluded.append(
@@ -123,9 +139,9 @@ class ContextBuilder:
 
         if role == "musicologist":
 
-            recordings = self.repository.find_recordings(
-                request
-            )
+            context_recordings = getattr(self.repository, "context_recordings", None)
+            recordings = (context_recordings(request, selected_evidence) if context_recordings is not None
+                          else self.repository.find_recordings(request))
 
             for recording in recordings:
 
@@ -168,6 +184,10 @@ class ContextBuilder:
                     recording.recording_id
                 )
 
+        bind_context = getattr(self.repository, "bind_context", None)
+        if bind_context is not None:
+            bind_context(role, [{k: v for k, v in row.items() if k not in {"fragment_ids", "review_first"}}
+                                for row in payload["evidence"]])
         return ContextSnapshot(
             payload_json=self._serialize(payload),
             selected_evidence_ids=tuple(selected_evidence),

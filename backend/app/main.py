@@ -3,15 +3,19 @@ import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from dataclasses import asdict
+from hashlib import sha256
+import re
+from secrets import token_urlsafe
 from typing import Annotated
 from uuid import UUID
 
 from fastapi import FastAPI, Header, Query, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse, Response, StreamingResponse
+from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from fastapi.routing import APIRoute
 from pydantic import BaseModel, HttpUrl, ValidationError
+from starlette.concurrency import run_in_threadpool
 from starlette.exceptions import HTTPException
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 from starlette.types import ASGIApp, Receive, Scope, Send
@@ -28,8 +32,10 @@ from backend.app.auth_store import AuthStore
 from backend.app.catalog.repository import CatalogRepository
 from backend.app.catalog.classical import WORKS
 from backend.app.catalog.curation import HELD, seed_builtin
-from backend.app.music.factory import create_music_service
+from backend.app.catalog.editorial import seed_editorial
+from backend.app.music.factory import create_music_service, is_provider_enabled, filter_recording_playback
 from backend.app.music.models import Provider, Track
+from backend.app.music.providers.local import resolve_local_file
 from backend.app.music.service import MusicService
 
 
@@ -124,17 +130,32 @@ def _public_url(value: str | None) -> HttpUrl | None:
 
 
 def _playback_candidates(
-    service: MusicService, track: Track, excluded: set[Provider],
+    service: MusicService, track: Track, excluded: set[Provider], failed: set[str] | None = None,
 ) -> list[PlaybackCandidate]:
     candidates = []
-    for source in service.search_playback(track, excluded):
-        embed_url = _public_url(source.embed_url)
-        source_url = _public_url(source.source_url)
+    results = (service.search_playback(track, excluded, failed_embeds=failed)
+               if failed else service.search_playback(track, excluded))
+    for source in results:
+        if source.provider == Provider.LOCAL:
+            filename = source.external_id
+            expected = f"/api/music/local/{filename}"
+            if (
+                resolve_local_file(filename) is None
+                or source.embed_url != expected
+                or source.source_url != expected
+            ):
+                continue
+            embed_url = source_url = expected
+        else:
+            embed_url = _public_url(source.embed_url)
+            source_url = _public_url(source.source_url)
         if embed_url is None or source_url is None:
             continue
         candidates.append(PlaybackCandidate(
             provider=source.provider,
-            media_type="audio" if source.provider == Provider.BANDCAMP else "video",
+            media_type="audio" if source.provider in (
+                Provider.BANDCAMP, Provider.YANDEX, Provider.ZVUK, Provider.LOCAL
+            ) else "video",
             embed_url=embed_url, source_url=source_url,
             duration_seconds=source.duration_seconds, thumbnail_url=_public_url(source.thumbnail_url),
         ))
@@ -164,6 +185,7 @@ def create_app(
         if catalog is None:
             catalog = CatalogRepository(held_ids=tuple(HELD))
             seed_builtin(catalog)
+            seed_editorial(catalog)
         app.state.catalog = catalog
         app.state.music = music_service if music_service is not None else create_music_service()
         app.state.research = ResearchService(catalog, model_factory, max_researches)
@@ -185,6 +207,28 @@ def create_app(
     hosts = [auth.host] if auth.environment == "production" else [*LOOPBACK, auth.host]
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=hosts, www_redirect=False)
     register_auth_routes(app, auth, google)
+    cookie_prefix = "__Host-" if auth.secure else ""
+    research_cookie = cookie_prefix + "melodia_research"
+    auth_cookie = cookie_prefix + "melodia_session"
+
+    def research_session(request: Request, *, create: bool) -> tuple[str | None, str | None]:
+        token = request.cookies.get(research_cookie, "")
+        new_token = None
+        if not re.fullmatch(r"[A-Za-z0-9_-]{43}", token):
+            if not create:
+                return None, None
+            token = new_token = token_urlsafe(32)
+        account = request.cookies.get(auth_cookie, "")
+        if account and (google is None or request.app.state.auth_store.get_profile(account) is None):
+            account = ""
+        owner = sha256(f"{token}:{account}".encode()).hexdigest()
+        return owner, new_token
+
+    def private_research(response: Response, cookie: str | None) -> Response:
+        response.headers["Cache-Control"] = "no-store"
+        if cookie is not None:
+            response.set_cookie(research_cookie, cookie, path="/", httponly=True, samesite="lax", secure=auth.secure)
+        return response
 
     @app.exception_handler(RequestValidationError)
     async def invalid_request(request: Request, error: RequestValidationError):
@@ -204,7 +248,10 @@ def create_app(
         """List only the recordings for this country and year. An empty era returns an empty list."""
         selected_era = EraRequest(**era.model_dump())
         recordings = request.app.state.catalog.find_recordings(selected_era)
-        return CatalogResponse(**selected_era.model_dump(), recordings=recordings)
+        return CatalogResponse(
+            **selected_era.model_dump(),
+            recordings=[filter_recording_playback(item) for item in recordings],
+        )
 
     @app.get("/api/catalog/eras", tags=["Music"], responses=error_responses(500))
     def catalog_eras(request: Request) -> list[EraRequest]:
@@ -212,10 +259,17 @@ def create_app(
         return request.app.state.catalog.list_recorded_eras()
 
     @app.post("/api/research", tags=["Research"], responses=error_responses(404, 422, 429, 500, 503))
-    async def research(selection: EraResearchRequest, request: Request, research_client: ResearchClient = None) -> ResearchResponse:
-        """Run five research agents, verify their findings and return the publishable result."""
+    async def research(selection: EraResearchRequest, request: Request, response: Response,
+                       research_client: ResearchClient = None) -> ResearchResponse:
+        """Return verified findings from eligible saved results and any requested new research."""
         era = EraRequest(country_key=selection.country_key, year=selection.year)
-        job = request.app.state.research.start(era, client_id=research_client, recording_id=selection.recording_id)
+        owner, cookie = await run_in_threadpool(
+            research_session, request, create=True,
+        )
+        job = request.app.state.research.start(
+            era, client_id=research_client, recording_id=selection.recording_id, owner=owner, part=selection.part,
+            force_refresh=selection.force_refresh,
+        )
         if isinstance(job, ErrorResponse):
             return error_json(job)
 
@@ -237,6 +291,18 @@ def create_app(
             return error_json(outcome)
         if outcome is None:
             return error_json(api_error(500))
+        private_research(response, cookie)
+        return outcome
+
+    @app.post("/api/research/context", tags=["Research"], responses=error_responses(404, 422, 500))
+    def cached_research(selection: EraResearchRequest, request: Request, response: Response) -> ResearchResponse:
+        """Read the current session's verified results without running agents."""
+        era = EraRequest(country_key=selection.country_key, year=selection.year)
+        owner, cookie = research_session(request, create=True)
+        outcome = request.app.state.research.cached(era, selection.recording_id, owner)
+        if isinstance(outcome, ErrorResponse):
+            return private_research(error_json(outcome), cookie)
+        private_research(response, cookie)
         return outcome
 
     @app.post(
@@ -246,7 +312,7 @@ def create_app(
                 "description": (
                     "SSE progress from the same workflow. Events: research_started, agent_started, "
                     "model_started, model_finished, tool_started, tool_finished, agent_finished, "
-                    "verification_started, verification_finished. The terminal research_finished "
+                    "verification_started, verification_finished, category_processed, cache_hit, cache_miss. The terminal research_finished "
                     "contains the research response. A terminal error contains the structured error."
                 ),
                 "content": {"text/event-stream": {"schema": {"type": "string"}}},
@@ -257,23 +323,29 @@ def create_app(
     async def stream(selection: EraResearchRequest, request: Request, research_client: ResearchClient = None):
         """Stream progress using a POST body. Read incrementally with fetch or curl --no-buffer."""
         era = EraRequest(country_key=selection.country_key, year=selection.year)
-        return start_stream(era, request, research_client, recording_id=selection.recording_id)
+        owner, cookie = await run_in_threadpool(
+            research_session, request, create=True,
+        )
+        return start_stream(era, request, research_client, selection=selection, owner=owner, cookie=cookie)
 
     @app.post("/api/research/classical/stream", tags=["Research"], status_code=200, response_class=ResearchStream,
               responses=error_responses(422, 429, 500))
     async def classical_stream(selection: ClassicalRequest, request: Request, research_client: ResearchClient = None):
         work = WORKS[selection.work_id]
         scope = ClassicalScope(work_id=selection.work_id, **asdict(work))
-        return start_stream(scope, request, research_client)
+        owner, cookie = await run_in_threadpool(research_session, request, create=True)
+        return start_stream(scope, request, research_client, owner=owner, cookie=cookie)
 
-    def start_stream(era: ResearchScope, request: Request, research_client: UUID | None, *, recording_id: str | None = None):
+    def start_stream(era: ResearchScope, request: Request, research_client: UUID | None, *,
+                     selection: EraResearchRequest | None = None, owner: str | None = None, cookie: str | None = None):
         loop = asyncio.get_running_loop()
         messages: asyncio.Queue[tuple[str, BaseModel]] = asyncio.Queue()
 
         def send(name: str, data: BaseModel) -> None:
             loop.call_soon_threadsafe(messages.put_nowait, (name, data))
 
-        job = request.app.state.research.start(era, send, client_id=research_client, recording_id=recording_id)
+        options = selection.model_dump(include={"recording_id", "part", "force_refresh"}) if selection else {}
+        job = request.app.state.research.start(era, send, client_id=research_client, owner=owner, **options)
         if isinstance(job, ErrorResponse):
             return error_json(job)
 
@@ -284,7 +356,27 @@ def create_app(
                 if name in {"research_finished", "error"}:
                     return
 
-        return ResearchStream(events(), job.control)
+        return private_research(ResearchStream(events(), job.control), cookie)
+
+    @app.get("/api/music/local/{filename}", tags=["Music"])
+    def local_audio(filename: str):
+        """Serve an approved local audio recording."""
+        if not is_provider_enabled(Provider.LOCAL):
+            raise HTTPException(status_code=404)
+
+        path = resolve_local_file(filename)
+
+        if path is None:
+            raise HTTPException(status_code=404)
+
+        return FileResponse(
+            path,
+            media_type="audio/mpeg",
+            headers={
+                "Cache-Control": "private, no-store",
+                "X-Content-Type-Options": "nosniff",
+            },
+        )
 
     @app.post("/api/playback", tags=["Music"], responses=error_responses(404, 422, 500))
     def playback(body: PlaybackRequest, request: Request) -> PlaybackResponse:
@@ -297,27 +389,40 @@ def create_app(
         )
         if recording is None:
             return error_json(api_error(404, recording=True))
-        if recording.approved_playback is None:
-            track = Track(title=recording.title, artist=recording.artist, release_year=recording.release_year)
-            candidates = _playback_candidates(
-                request.app.state.music, track, {Provider(provider) for provider in body.excluded_providers},
+        failed = {str(url) for url in body.failed_embeds}
+        candidates = [
+            PlaybackCandidate(
+                provider=source.provider, embed_url=source.embed_url, source_url=source.source_url,
+                media_type="audio" if source.provider in (
+                    "bandcamp", "yandex", "zvuk"
+                ) else "video", verification=source.verification,
             )
-        else:
-            candidates = [
-                PlaybackCandidate(
-                    provider=source.provider,
-                    embed_url=source.embed_url,
-                    source_url=source.source_url,
-                    media_type="audio" if source.provider == "bandcamp" else "video",
-                    verification=source.verification,
-                )
-                for provider in ("bandcamp", "rutube", "youtube") if provider not in body.excluded_providers
-                for source in recording.approved_playback if source.provider == provider
-            ]
+            for source in recording.approved_playback or []
+            if source.provider not in body.excluded_providers
+            and is_provider_enabled(Provider(source.provider))
+            and str(source.embed_url) not in failed
+        ]
+        saved_sources = bool(candidates)
+        if not candidates:
+            track = Track(title=recording.title, artist=recording.artist, release_year=(
+                recording.first_release_year or recording.release_year
+            ))
+            candidates = _playback_candidates(
+                request.app.state.music, track, {Provider(provider) for provider in body.excluded_providers}, failed,
+            )
         return PlaybackResponse(
             recording_id=recording.recording_id, title=recording.title, artist=recording.artist,
             status="candidates_found" if candidates else "unavailable", sources=candidates,
-            search_available=recording.approved_playback is None,
+            search_available=bool(candidates) and any(
+                is_provider_enabled(provider)
+                and provider.value not in body.excluded_providers
+                for provider in (
+                    Provider.YANDEX, Provider.ZVUK, Provider.LOCAL,
+                    Provider.BANDCAMP, Provider.RUTUBE,
+                    Provider.YOUTUBE,
+                )
+            ),
+            saved_sources=saved_sources,
         )
 
     return app
