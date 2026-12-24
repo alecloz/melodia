@@ -90,7 +90,7 @@ class ToolRegistry:
                         },
                         "year": {
                             "type": "integer",
-                            "minimum": 1960,
+                            "minimum": 1980,
                             "maximum": 2020,
                         },
                     },

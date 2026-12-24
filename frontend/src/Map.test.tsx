@@ -29,3 +29,37 @@ it('lists nine distinct completion years across three composers, outside the mai
   }
   expect(classics.every(work => work.year < 1960 && work.sources.length)).toBe(true)
 })
+
+
+it.each([
+  [2013, 'UA'],
+  [2014, 'RU'],
+  [2020, 'RU'],
+] as const)('Crimea control by year: %i', (year, control) => {
+  render(<Map era={{ country_key: 'RU', year }} onChoose={vi.fn()}
+    onRandom={vi.fn()} randomBusy={false} randomError=""
+    onClassics={vi.fn()} />)
+
+  expect(screen.getByTestId('crimea-region'))
+    .toHaveAttribute('data-control', control)
+
+  expect(screen.queryByText(/Крым: фактический контроль/))
+    .not.toBeInTheDocument()
+})
+
+it('restores Crimea display when moving back before 2014', () => {
+  render(<Map era={{ country_key: 'RU', year: 2020 }}
+    onChoose={vi.fn()} onRandom={vi.fn()} randomBusy={false}
+    randomError="" onClassics={vi.fn()} />)
+
+  const slider = screen.getByRole('slider', { name: 'Год эпохи' })
+
+  fireEvent.pointerDown(slider)
+  fireEvent.change(slider, { target: { value: '2013' } })
+
+  expect(screen.getByTestId('crimea-region'))
+    .toHaveAttribute('data-control', 'UA')
+
+  expect(screen.queryByText(/Крым: фактический контроль/))
+    .not.toBeInTheDocument()
+})

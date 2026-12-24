@@ -57,8 +57,8 @@ def create_music_service(
     metadata_provider = MusicBrainzProvider()
 
     provider_classes = (
-        (Provider.YANDEX, YandexProvider),
         (Provider.ZVUK, ZvukProvider),
+        (Provider.YANDEX, YandexProvider),
         (Provider.LOCAL, LocalProvider),
         (Provider.BANDCAMP, BandcampProvider),
         (Provider.RUTUBE, RutubeProvider),

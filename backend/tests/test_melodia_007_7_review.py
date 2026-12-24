@@ -12,25 +12,16 @@ from pydantic import ValidationError
 
 from backend import live_research
 from backend.app.agents.context import ContextBuilder
-from backend.app.agents.contracts import EraRequest
 from backend.app.agents.factchecker import FactChecker
 from backend.app.agents.graph import ResearchOrchestrator
 from backend.app.agents.llm import LLMReply, ToolCall
 from backend.app.agents.runtime import AgentHarness
 from backend.app.agents.tools import ROLE_TOOLS, ToolRegistry
 from backend.app.catalog.repository import CatalogRepository
-from backend.app.catalog.seed import seed_catalog
+from backend.tests.research_fixtures import ERA, EVIDENCE_IDS, FACTS, RECORDING_ID, seed_full_era
 
 
-ERA = EraRequest(country_key="ENGLAND", year=1975)
 MARKER = "RAW_DIAGNOSTIC_MARKER"
-FACTS = {
-    "musicologist": ("E1", "В 1975 году Queen выпустили Bohemian Rhapsody."),
-    "historian": ("E3", "5 июня 1975 года 67,2% голосов в Великобритании были за сохранение членства в Европейском сообществе."),
-    "cultural_expert": ("E4", "В 1975 году вышел фильм Кена Расселла «Томми» по рок-опере The Who."),
-    "economist": ("E5", "В 1975 году годовой рост RPI по всем категориям в Великобритании составил 24,2%."),
-    "political_scientist": ("E6", "5 июня 1975 года в Англии 68,7% голосов были за сохранение членства Великобритании в Европейском сообществе."),
-}
 
 
 class ScenarioModel:
@@ -44,20 +35,20 @@ class ScenarioModel:
 
     def complete(self, messages, tools, timeout, max_output_tokens):
         name = tools[0]["name"]
-        if name == "submit_verdict":
-            claim = json.loads(messages[1]["content"])["claim"]
+        if name == "submit_verdicts":
+            claims = json.loads(messages[1]["content"])["claims"]
             return LLMReply(tool_call=ToolCall(name, {
-                "claim_id": claim["claim_id"],
-                "status": "supported",
-                "reason": "Сценарный вердикт для проверки передачи результата.",
-                "evidence_ids": claim["evidence_ids"],
+                "verdicts": [
+                    {"id": claim["id"], "verdict": "SUPPORTED"}
+                    for claim in claims
+                ],
             }))
 
         role = next(key for key, tool in ROLE_TOOLS.items() if tool == name)
         if not any(msg["role"] == "function" for msg in messages):
             return LLMReply(tool_call=ToolCall(name, ERA.model_dump()))
 
-        suffix, text = FACTS[role]
+        text = FACTS[role]
         data = {
             "role": role,
             "status": "ok",
@@ -65,9 +56,9 @@ class ScenarioModel:
                 "role": role,
                 "claim_id": f"{role}-C1",
                 "text": text,
-                "evidence_ids": [f"queen-1975-{suffix}"],
+                "evidence_ids": [EVIDENCE_IDS[role]],
             }],
-            "recording_ids": ["queen-1975"] if self.with_song and role == "musicologist" else [],
+            "recording_ids": [RECORDING_ID] if self.with_song and role == "musicologist" else [],
         }
         if self.raw_reason:
             data["reason_code"] = MARKER
@@ -77,7 +68,7 @@ class ScenarioModel:
 @pytest.fixture
 def repo(tmp_path):
     catalog = CatalogRepository(str(tmp_path / "catalog.db"))
-    seed_catalog(catalog)
+    seed_full_era(catalog)
     return catalog
 
 
@@ -90,13 +81,13 @@ def test_cli_requires_target_recording(monkeypatch, capsys, with_song):
     report = json.loads(capsys.readouterr().out)
     assert set(report["roles"]) == set(FACTS)
     assert report["roles"]["musicologist"]["recording_ids"] == (
-        ["queen-1975"] if with_song else []
+        [RECORDING_ID] if with_song else []
     )
     if with_song:
         assert report["published"] == 5
         assert exit_code == 0
     else:
-        assert exit_code == 1, "Успех без выбранной записи queen-1975"
+        assert exit_code == 1, "Успех без выбранной записи"
 
 
 def test_publication_is_independent_of_draft(repo):
@@ -107,7 +98,7 @@ def test_publication_is_independent_of_draft(repo):
     ).run(ERA)
     assert len(result.published_claims) == 5
     draft = result.executions["economist"].result.claims[0]
-    original = FACTS["economist"][1]
+    original = FACTS["economist"]
     assert draft.text == original
     try:
         draft.text = "RPI = 999%"
@@ -161,13 +152,21 @@ def test_rejected_claim_cannot_be_promoted_by_mutating_verdict(repo):
     class RejectingModel(ScenarioModel):
         def complete(self, messages, tools, timeout, max_output_tokens):
             reply = super().complete(messages, tools, timeout, max_output_tokens)
-            if tools[0]["name"] == "submit_verdict":
-                claim = json.loads(messages[1]["content"])["claim"]
-                if claim["role"] == "economist":
-                    return LLMReply(tool_call=ToolCall("submit_verdict", {
-                        **reply.tool_call.arguments,
-                        "status": "contradicted",
-                    }))
+            if tools[0]["name"] == "submit_verdicts":
+                claims = json.loads(messages[1]["content"])["claims"]
+                return LLMReply(tool_call=ToolCall("submit_verdicts", {
+                    "verdicts": [
+                        {
+                            "id": claim["id"],
+                            "verdict": (
+                                "CONTRADICTED"
+                                if claim["role"] == "economist"
+                                else "SUPPORTED"
+                            ),
+                        }
+                        for claim in claims
+                    ],
+                }))
             return reply
 
     model = RejectingModel()

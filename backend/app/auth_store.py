@@ -31,6 +31,13 @@ class AuthStore:
                     name TEXT NOT NULL,
                     picture TEXT
                 );
+                CREATE TABLE IF NOT EXISTS favorites (
+                    google_subject TEXT NOT NULL
+                        REFERENCES users(google_subject) ON DELETE CASCADE,
+                    recording_id TEXT NOT NULL,
+                    created_at INTEGER NOT NULL DEFAULT (unixepoch()),
+                    PRIMARY KEY (google_subject, recording_id)
+                );
                 CREATE TABLE IF NOT EXISTS sessions (
                     session_digest TEXT PRIMARY KEY NOT NULL,
                     google_subject TEXT NOT NULL REFERENCES users(google_subject),
@@ -119,3 +126,64 @@ class AuthStore:
                 )
             """, browser_digests)
             db.execute("DELETE FROM sessions WHERE session_digest = ?", (_digest(session),))
+
+
+    def get_favorites(self, session: str) -> list[str] | None:
+        with closing(self._connect()) as db, db:
+            subject = db.execute("""
+                SELECT google_subject FROM sessions
+                WHERE session_digest = ?
+                    AND expires_at > unixepoch()
+            """, (_digest(session),)).fetchone()
+
+            if subject is None:
+                return None
+
+            rows = db.execute("""
+                SELECT recording_id FROM favorites
+                WHERE google_subject = ?
+                ORDER BY created_at DESC, rowid DESC
+            """, (subject[0],)).fetchall()
+
+            return [row[0] for row in rows]
+
+    def add_favorite(self, session: str, recording_id: str) -> bool:
+        with closing(self._connect()) as db, db:
+            db.execute("BEGIN IMMEDIATE")
+
+            subject = db.execute("""
+                SELECT google_subject FROM sessions
+                WHERE session_digest = ?
+                    AND expires_at > unixepoch()
+            """, (_digest(session),)).fetchone()
+
+            if subject is None:
+                return False
+
+            db.execute("""
+                INSERT INTO favorites (google_subject, recording_id)
+                VALUES (?, ?)
+                ON CONFLICT(google_subject, recording_id) DO NOTHING
+            """, (subject[0], recording_id))
+
+            return True
+
+    def remove_favorite(self, session: str, recording_id: str) -> bool:
+        with closing(self._connect()) as db, db:
+            db.execute("BEGIN IMMEDIATE")
+
+            subject = db.execute("""
+                SELECT google_subject FROM sessions
+                WHERE session_digest = ?
+                    AND expires_at > unixepoch()
+            """, (_digest(session),)).fetchone()
+
+            if subject is None:
+                return False
+
+            db.execute("""
+                DELETE FROM favorites
+                WHERE google_subject = ? AND recording_id = ?
+            """, (subject[0], recording_id))
+
+            return True

@@ -61,9 +61,10 @@ def add_evidence(repo, key, role, scope, fragment):
 
 
 @pytest.fixture
-def workflow(tmp_path):
+def workflow(tmp_path, request):
     repo = CatalogRepository(tmp_path / "reuse.db")
-    for country, year in (("ENGLAND", 1975), ("ENGLAND", 1976), ("US", 1975)):
+    eras = getattr(request, "param", (("ENGLAND", 1975), ("ENGLAND", 1976), ("US", 1975)))
+    for country, year in eras:
         scope = {"country_key": country, "year": year}
         prefix = f"{country}-{year}"
         for role in EPOCH_ROLES:
@@ -87,7 +88,7 @@ def workflow(tmp_path):
         settings = AuthSettings(
             db_path=str(tmp_path / "auth.db"), client_id="fixture-client", client_secret="fixture-secret",
         )
-        return create_app(repository=repo, model_factory=factory, auth_settings=settings)
+        return create_app(repository=repo, workflow="legacy", model_factory=factory, auth_settings=settings)
 
     with TestClient(app(), base_url="http://localhost") as client:
         yield client, calls, blocked, app
@@ -137,23 +138,30 @@ def test_reopen_without_ttl_or_external_calls(workflow, monkeypatch):
     assert all(agent["original_run_id"] == initial["run_id"] for agent in result["agents"])
 
 
+@pytest.mark.parametrize("workflow", [(("ENGLAND", 1980),)], indirect=True)
 def test_three_recordings_use_seven_roles_and_reselect_without_llm(workflow):
     client, calls, _, _ = workflow
-    cold = preview(client, selection())
+    era = {"country_key": "ENGLAND", "year": 1980}
+    first = selection(era=era)
+    cold = preview(client, first)
     assert cold["context_cache"]["epoch"] == cold["context_cache"]["music"] == "miss"
     assert not calls
-    results = [stream(client, selection())]
+    results = [stream(client, first)]
     for suffix in ("two", "three"):
-        previous = preview(client, selection(suffix))
+        target = selection(suffix, era=era)
+        previous = preview(client, target)
         assert previous["context_cache"]["epoch"] == "hit"
         assert {claim["role"] for claim in previous["published_claims"]} == EPOCH_ROLES
-        results.append(stream(client, selection(suffix)))
+        results.append(stream(client, target))
     assert [len(active(events)) for _, events in results] == [5, 1, 1]
     assert Counter(calls) == {**dict.fromkeys(EPOCH_ROLES, 2), "musicologist": 6, "factchecker": 7}
     for index, (result, events) in enumerate(results):
         count = 15 if index == 0 else 3
         assert result["status"] == "ok" and result["model_calls"] == count
-        assert result["token_usage"] == {"prompt_tokens": 20 * count, "completion_tokens": 5 * count, "measured_calls": count}
+        assert result["token_usage"] == {
+            "prompt_tokens": 20 * count, "completion_tokens": 5 * count,
+            "total_tokens": 25 * count, "measured_calls": count, "complete": True,
+        }
         if index:
             assert active(events) == ["musicologist"]
             assert result["context_cache"]["avoided_agents"] == 4
@@ -161,10 +169,10 @@ def test_three_recordings_use_seven_roles_and_reselect_without_llm(workflow):
             assert ("cache_hit", "epoch") in [(name, data.get("cache_scope")) for name, data in events]
             assert {claim["role"] for claim in result["published_claims"] if claim["origin"] == "cache"} == EPOCH_ROLES
     before = len(calls)
-    back = preview(client, selection())
+    back = preview(client, first)
     assert back["context_cache"]["music"] == "hit"
-    assert {claim["recording_id"] for claim in back["published_claims"]} == {None, selection()["recording_id"]}
-    cached_only, events = stream(client, selection())
+    assert {claim["recording_id"] for claim in back["published_claims"]} == {None, first["recording_id"]}
+    cached_only, events = stream(client, first)
     assert len(calls) == before and not active(events)
     assert cached_only["model_calls"] == 0 and cached_only["context_cache"]["avoided_agents"] == 5
     assert all(claim["origin"] == "cache" for claim in cached_only["published_claims"])

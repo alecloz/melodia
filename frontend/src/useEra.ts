@@ -18,7 +18,7 @@ function restoreEra(): Era {
       saved &&
       ['RU', 'US', 'ENGLAND'].includes(saved.country_key) &&
       Number.isInteger(saved.year) &&
-      saved.year >= 1960 &&
+      saved.year >= 1980 &&
       saved.year <= 2020
     ) {
       return {
@@ -55,7 +55,7 @@ export function useEra(researchEnabled = true, session = 0) {
     if (!catalogReady) return null
     return focus ? { ...era, recording_id: focus } : era
   }, [era, focus, catalogReady])
-  const { investigation, cancelResearch, requestResearch } = useInvestigation(researchEnabled ? query : null, {
+  const { investigation, cancelResearch, requestResearch, resetCache } = useInvestigation(researchEnabled ? query : null, {
     reuse: true, session,
   })
   const [randomBusy, setRandomBusy] = useState(false)
@@ -126,6 +126,6 @@ export function useEra(researchEnabled = true, session = 0) {
   return {
     era, recordings, selected,
     catalogError, investigation, randomBusy, randomError, choose, chooseRandom,
-    setRecordingId: chooseRecording, cancelResearch, retryCatalog, requestResearch,
+    setRecordingId: chooseRecording, cancelResearch, retryCatalog, requestResearch, resetCache,
   }
 }

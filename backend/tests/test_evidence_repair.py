@@ -70,7 +70,7 @@ def test_t2_extract_records():
         assert CheckedClaim(film, verified).publishable == (pos == 1)
     event = "Новый импульс развитию политических событий дала XIX партийная конференция КПСС, состоявшаяся в 1988 г."
     story = extract(document(event + "\n" + event + " Доклад призывал провести реформу политической системы."),
-                    ERA, "historian", None)[2]
+                    ERA, "political_scientist", None)[2]
     assert story.count("XIX") == 1 and "реформу" in story
 
 

@@ -126,7 +126,7 @@ def music_result(tmp_path, fragment, drafts):
                                      "recording_ids": [TRACK.recording_id]})),
     ])
     checker = ApproveEverything([])
-    app = create_app(repository=repo, model_factory=lambda _, role: checker if role == "factchecker" else artist)
+    app = create_app(repository=repo, workflow="legacy", model_factory=lambda _, role: checker if role == "factchecker" else artist)
     with TestClient(app, base_url="http://localhost") as client:
         response = client.post("/api/research/stream", json={
             **ERA.model_dump(), "part": "music", "recording_id": TRACK.recording_id,

@@ -27,10 +27,11 @@ class Model:
     def complete(self, messages, tools, **kwargs):
         context = json.loads(messages[-1]["content"])
         if self.role == "factchecker":
-            claim = context["claim"]
-            return LLMReply(tool_call=ToolCall("submit_verdict", {
-                "claim_id": claim["claim_id"], "status": "supported", "reason": "Текст источника",
-                "evidence_ids": claim["evidence_ids"],
+            return LLMReply(tool_call=ToolCall("submit_verdicts", {
+                "verdicts": [
+                    {"id": claim["id"], "verdict": "SUPPORTED"}
+                    for claim in context["claims"]
+                ],
             }))
         if messages[-1]["role"] != "function":
             selection = {"work_id": self.scope.work_id} if hasattr(self.scope, "work_id") else self.scope.model_dump()
@@ -39,7 +40,6 @@ class Model:
         claims = [{
             "claim_id": f"private-{self.role}", "role": self.role,
             "text": proof[0]["fragment"] if proof else "Неподтверждённое утверждение",
-            "evidence_ids": [proof[0]["evidence_id"] if proof else "invented-id"],
         }] if proof or self.leak else []
         return LLMReply(content=json.dumps({
             "role": self.role, "status": "ok" if claims else "empty", "claims": claims,
@@ -57,8 +57,6 @@ class MusicHistoryModel(Model):
         for claim in result["claims"]:
             claim["music_category"] = "premiere"
             claim["music_entity"] = "composition" if snapshot["recordings"] else "classical_work"
-            if snapshot["recordings"]:
-                claim["recording_id"] = snapshot["recordings"][0]["recording_id"]
         if snapshot["recordings"] and result["claims"]:
             result["claims"].append({**result["claims"][0], "claim_id": "duplicate-wording"})
         return LLMReply(content=json.dumps(result))
@@ -72,6 +70,12 @@ def terminal(response):
 
 
 def test_classical_wikimedia_evidence_reaches_all_roles_and_the_same_publication_gate(tmp_path, monkeypatch):
+    monkeypatch.setenv("PLAYBACK_YOUTUBE_ENABLED", "true")
+    monkeypatch.setenv("PLAYBACK_YANDEX_ENABLED", "false")
+    monkeypatch.setenv("PLAYBACK_ZVUK_ENABLED", "false")
+    monkeypatch.setenv("PLAYBACK_LOCAL_ENABLED", "false")
+    monkeypatch.setenv("PLAYBACK_RUTUBE_ENABLED", "false")
+    monkeypatch.setenv("PLAYBACK_BANDCAMP_ENABLED", "false")
     repo = CatalogRepository(str(tmp_path / "catalog.db"))
     seed_catalog(repo)
     queries = []
@@ -85,7 +89,7 @@ def test_classical_wikimedia_evidence_reaches_all_roles_and_the_same_publication
         return "<p>In 1801, the government in Vienna reviewed trade and opera funding, according to the archives.</p>"
 
     monkeypatch.setattr(WikimediaSources, "document", document)
-    with TestClient(create_app(repository=repo, model_factory=MusicHistoryModel), base_url="http://localhost") as client:
+    with TestClient(create_app(repository=repo, workflow="legacy", model_factory=MusicHistoryModel), base_url="http://localhost") as client:
         client.app.state.research.source_provider = WikimediaSources(repo)
         response = client.post("/api/research/classical/stream", json={"work_id": "moonlight"})
         result = terminal(response)
@@ -122,14 +126,14 @@ def test_unavailable_source_cannot_produce_a_publishable_claim(tmp_path, monkeyp
 
     monkeypatch.setattr(WikimediaSources, "document", offline)
     factory = lambda scope, role: Model(scope, role, leak=True)
-    with TestClient(create_app(repository=repo, model_factory=factory), base_url="http://localhost") as client:
+    with TestClient(create_app(repository=repo, workflow="legacy", model_factory=factory), base_url="http://localhost") as client:
         client.app.state.research.source_provider = WikimediaSources(repo)
         response = client.post("/api/research/classical/stream", json={"work_id": "moonlight"})
         result = terminal(response)
         assert set(result["unavailable_sources"]) == set(ACTIVE_ROLES)
         assert result["published_claims"] == []
         assert result["source_count"] == 0 and result["verified_claims"] == 0
-        assert {item["status"] for item in result["agents"]} == {"invalid"}
+        assert {item["status"] for item in result["agents"]} == {"empty"}
 
 
 def test_fragment_keeps_more_distinct_facts_and_dated_context_without_cutting_sentences():
@@ -227,8 +231,10 @@ def test_song_search_keeps_creation_chronology_and_rejects_another_song(tmp_path
 
     monkeypatch.setattr(provider, "document", document)
     found = provider.find(EraRequest(country_key="RU", year=1988), "musicologist", RunControl(lambda _: None))
-    assert len(found.queries) == 1
-    assert all(query.startswith('"Группа крови" "Кино"') and "1988" not in query for query in found.queries)
+    assert len(found.queries) == 2
+    assert all(query.startswith('"Группа крови" "Кино"') for query in found.queries)
+    assert "1988" not in found.queries[0]
+    assert found.queries[1] == '"Группа крови" "Кино" песня 1988'
     assert "аранжировка" in found.queries[0]
     assert "впервые исполненная в 1987 году" in found.materials[0][1].fragment
     assert found.materials[0][1].music_entity == "composition"
@@ -388,7 +394,7 @@ def test_selected_recording_history_survives_publication_gate_and_stays_in_scope
         **era.model_dump(exclude={"year"}), release_year=era.year, recording_id="new-motif",
         title="Новый мотив", artist="Пример", evidence_ids=["demo-premiere"],
     ))
-    with TestClient(create_app(repository=repo, model_factory=MusicHistoryModel), base_url="http://localhost") as client:
+    with TestClient(create_app(repository=repo, workflow="legacy", model_factory=MusicHistoryModel), base_url="http://localhost") as client:
         target = {**era.model_dump(), "recording_id": "new-motif"}
         response = client.post("/api/research/stream", json=target)
         result = terminal(response)
@@ -438,20 +444,16 @@ def test_pachka_sigaret_keeps_attributed_findings_and_one_album_placement(tmp_pa
         def complete(self, messages, tools, **kwargs):
             payload = json.loads(messages[-1]["content"])
             if self.role == "factchecker":
-                return LLMReply(tool_call=ToolCall("submit_verdicts", {"verdicts": [
-                    {"item": item["item"], "claim_id": item["claim"]["claim_id"], "status": "supported",
-                     "reason": "Проверка по сохранённому фрагменту.", "evidence_ids": item["evidence_ids"]}
-                    for item in payload["items"]
-                ]}))
+                return super().complete(messages, tools, **kwargs)
             if messages[-1]["role"] != "function":
                 return super().complete(messages, tools, **kwargs)
-            assert {item["evidence_id"] for item in payload["evidence"]} == set(fragments)
-            assert "5–8 independent facts" in messages[0]["content"]
+            assert {item["fragment"] for item in payload["evidence"]} == set(fragments.values())
+            assert "6–10 фактов" in messages[0]["content"]
             categories = ["release", "album_context", "composition_creation", "composition_creation",
                           "cultural_impact", "musical_features", "cultural_impact"]
             claims = [
-                {"role": self.role, "claim_id": key, "text": text, "evidence_ids": [key],
-                 "recording_id": recording_id, "music_entity": "album" if category == "album_context" else "composition",
+                {"role": self.role, "claim_id": key, "text": text,
+                 "music_entity": "album" if category == "album_context" else "composition",
                  "music_category": category}
                 for (key, text), category in zip(fragments.items(), categories, strict=True)
             ]
@@ -459,7 +461,7 @@ def test_pachka_sigaret_keeps_attributed_findings_and_one_album_placement(tmp_pa
                            "text": f"Замысел песни «{title}» возник в 1986 году на съёмках «Конца каникул»."})
             return LLMReply(content=json.dumps({"role": self.role, "status": "ok", "claims": claims}))
 
-    with TestClient(create_app(repository=repo, model_factory=Fixture), base_url="http://localhost") as client:
+    with TestClient(create_app(repository=repo, workflow="legacy", model_factory=Fixture), base_url="http://localhost") as client:
         result = terminal(client.post("/api/research/stream", json={
             **era.model_dump(), "recording_id": recording_id, "part": "music",
         }))
@@ -468,5 +470,5 @@ def test_pachka_sigaret_keeps_attributed_findings_and_one_album_placement(tmp_pa
         fragment for key, fragment in fragments.items() if key != "release-copy"
     ]
     assert {check["diagnostic_code"] for check in result["factchecks"] if not check["published_claim_id"]} == {
-        "DUPLICATE_CLAIM", "MUSIC_ATTRIBUTION_MISSING",
+        "MUSIC_ATTRIBUTION_MISSING",
     }

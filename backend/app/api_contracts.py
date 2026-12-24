@@ -156,8 +156,12 @@ class TraceEvent(AgentContract):
     tool: str | None = None
     prompt_tokens: int | None = None
     completion_tokens: int | None = None
+    total_tokens: int | None = None
     finish_reason: str | None = None
     provider_stage: str | None = None
+    provider_request_id: str | None = None
+    provider_model: str | None = None
+    provider_http_status: int | None = None
     cache_scope: Literal["epoch", "music"] | None = None
     category_role: Role | None = None
     claims: list["PublishedClaim"] | None = None
@@ -249,7 +253,9 @@ class ContextCacheMetrics(AgentContract):
 class TokenUsage(AgentContract):
     prompt_tokens: int | None = None
     completion_tokens: int | None = None
+    total_tokens: int | None = None
     measured_calls: int
+    complete: bool | None = None
 
 
 class ResearchTiming(AgentContract):

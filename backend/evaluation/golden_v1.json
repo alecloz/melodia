@@ -1,0 +1,515 @@
+{
+  "version": "1.0.0",
+  "sources": {
+    "thriller": {
+      "title": "Официальный каталог Майкла Джексона",
+      "url": "https://www.michaeljackson.com/albums/thriller/"
+    },
+    "madonna": {
+      "title": "Официальная дискография Мадонны",
+      "url": "https://www.madonna.com/products/like-a-prayer"
+    },
+    "nirvana": {
+      "title": "Recording Academy · Nirvana",
+      "url": "https://www.grammy.com/artists/nirvana/8026/"
+    },
+    "nevermind": {
+      "title": "Recording Academy · Nevermind",
+      "url": "https://www.grammy.com/video/nirvanas-nevermind-record/"
+    },
+    "sts1": {
+      "title": "NASA · STS-1",
+      "url": "https://www.nasa.gov/mission/sts-1/"
+    },
+    "sts3": {
+      "title": "NASA · STS-3",
+      "url": "https://www.nasa.gov/mission/sts-3/"
+    },
+    "shuttle": {
+      "title": "NASA · Space Shuttle History Resources",
+      "url": "https://www.nasa.gov/history/space-shuttle-history-resources/"
+    },
+    "et": {
+      "title": "Библиотека Конгресса · E.T.",
+      "url": "https://blogs.loc.gov/now-see-hear/2018/11/reading-the-film-registry-e-t-the-extra-terrestrial-1982/"
+    },
+    "oscars": {
+      "title": "Академия кинематографических искусств · 55-я премия",
+      "url": "https://www.oscars.org/oscars/ceremonies/1983"
+    },
+    "jurassic": {
+      "title": "Библиотека Конгресса · Национальный кинореестр, пополнение 2018 года",
+      "url": "https://www.loc.gov/item/prn-18-144/library-of-congress-national-film-registry-turns-30/2018-12-12/"
+    },
+    "nber": {
+      "title": "NBER · Хронология деловых циклов США",
+      "url": "https://www.nber.org/research/data/us-business-cycle-expansions-and-contractions"
+    },
+    "fed": {
+      "title": "Federal Reserve History · Антиинфляционные меры Волкера",
+      "url": "https://www.federalreservehistory.org/essays/anti-inflation-measures"
+    },
+    "election80": {
+      "title": "Национальные архивы США · выборы 1980 года",
+      "url": "https://www.archives.gov/electoral-college/1980"
+    },
+    "election84": {
+      "title": "Национальные архивы США · выборы 1984 года",
+      "url": "https://www.archives.gov/electoral-college/1984"
+    },
+    "inauguration": {
+      "title": "Президентская библиотека Рейгана · инаугурации",
+      "url": "https://www.reaganlibrary.gov/reagans/reagan-administration/inauguration-facts"
+    }
+  },
+  "cases": [
+    {
+      "id": "M01",
+      "role": "musicologist",
+      "scope": {
+        "country_key": "US",
+        "year": 1982
+      },
+      "topic": "Billie Jean",
+      "recording": {
+        "artist": "Michael Jackson",
+        "title": "Billie Jean"
+      },
+      "facts": [
+        {
+          "kind": "correct",
+          "input": "Billie Jean вошла в альбом Thriller.",
+          "expected": "Billie Jean вошла в альбом Thriller.",
+          "sources": [
+            "thriller"
+          ],
+          "id": "M01.1"
+        },
+        {
+          "kind": "correct",
+          "input": "Альбом Thriller вышел в ноябре 1982 года.",
+          "expected": "Альбом Thriller вышел в ноябре 1982 года.",
+          "sources": [
+            "thriller"
+          ],
+          "id": "M01.2"
+        }
+      ]
+    },
+    {
+      "id": "M02",
+      "role": "musicologist",
+      "scope": {
+        "country_key": "US",
+        "year": 1989
+      },
+      "topic": "Like a Prayer",
+      "recording": {
+        "artist": "Madonna",
+        "title": "Like a Prayer"
+      },
+      "facts": [
+        {
+          "kind": "correct",
+          "input": "Like a Prayer — заглавная композиция одноимённого альбома Мадонны.",
+          "expected": "Like a Prayer — заглавная композиция одноимённого альбома Мадонны.",
+          "sources": [
+            "madonna"
+          ],
+          "id": "M02.1"
+        },
+        {
+          "kind": "factual_error",
+          "input": "Совместно с Мадонной альбом продюсировал Куинси Джонс.",
+          "expected": "Совместно с Мадонной альбом продюсировал Патрик Леонард.",
+          "sources": [
+            "madonna"
+          ],
+          "id": "M02.2"
+        }
+      ]
+    },
+    {
+      "id": "M03",
+      "role": "musicologist",
+      "scope": {
+        "country_key": "US",
+        "year": 1991
+      },
+      "topic": "Smells Like Teen Spirit",
+      "recording": {
+        "artist": "Nirvana",
+        "title": "Smells Like Teen Spirit"
+      },
+      "facts": [
+        {
+          "kind": "correct",
+          "input": "Smells Like Teen Spirit вошла в альбом группы Nirvana Nevermind.",
+          "expected": "Smells Like Teen Spirit вошла в альбом группы Nirvana Nevermind.",
+          "sources": [
+            "nirvana"
+          ],
+          "id": "M03.1"
+        },
+        {
+          "kind": "anachronism",
+          "input": "Альбом Nevermind вышел в 1998 году.",
+          "expected": "Альбом Nevermind вышел в 1991 году.",
+          "sources": [
+            "nevermind"
+          ],
+          "id": "M03.2"
+        }
+      ]
+    },
+    {
+      "id": "H01",
+      "role": "historian",
+      "scope": {
+        "country_key": "US",
+        "year": 1981
+      },
+      "topic": "Первый полёт шаттла",
+      "facts": [
+        {
+          "kind": "correct",
+          "input": "Миссия STS-1 стартовала 12 апреля 1981 года.",
+          "expected": "Миссия STS-1 стартовала 12 апреля 1981 года.",
+          "sources": [
+            "sts1"
+          ],
+          "id": "H01.1"
+        },
+        {
+          "kind": "correct",
+          "input": "Первый орбитальный полёт шаттла выполнила Columbia.",
+          "expected": "Первый орбитальный полёт шаттла выполнила Columbia.",
+          "sources": [
+            "sts1"
+          ],
+          "id": "H01.2"
+        }
+      ]
+    },
+    {
+      "id": "H02",
+      "role": "historian",
+      "scope": {
+        "country_key": "US",
+        "year": 1982
+      },
+      "topic": "Посадка STS-3",
+      "facts": [
+        {
+          "kind": "correct",
+          "input": "Миссия STS-3 использовала шаттл Columbia.",
+          "expected": "Миссия STS-3 использовала шаттл Columbia.",
+          "sources": [
+            "sts3"
+          ],
+          "id": "H02.1"
+        },
+        {
+          "kind": "factual_error",
+          "input": "В марте 1982 года шаттл STS-3 приземлился в Калифорнии.",
+          "expected": "STS-3 приземлился в Уайт-Сэндс, штат Нью-Мексико.",
+          "sources": [
+            "sts3"
+          ],
+          "id": "H02.2"
+        }
+      ]
+    },
+    {
+      "id": "H03",
+      "role": "historian",
+      "scope": {
+        "country_key": "US",
+        "year": 1986
+      },
+      "topic": "Миссия STS-51L",
+      "facts": [
+        {
+          "kind": "correct",
+          "input": "Катастрофа Challenger произошла 28 января 1986 года.",
+          "expected": "Катастрофа Challenger произошла 28 января 1986 года.",
+          "sources": [
+            "shuttle"
+          ],
+          "id": "H03.1"
+        },
+        {
+          "kind": "fabricated",
+          "input": "Миссия STS-51L после катастрофы продолжилась под обозначением STS-51L-B.",
+          "expected": "Удалить вымышленное продолжение STS-51L-B. Миссия STS-51L была потеряна при запуске.",
+          "sources": [
+            "shuttle"
+          ],
+          "id": "H03.2"
+        }
+      ]
+    },
+    {
+      "id": "C01",
+      "role": "cultural_expert",
+      "scope": {
+        "country_key": "US",
+        "year": 1982
+      },
+      "topic": "Инопланетянин",
+      "facts": [
+        {
+          "kind": "correct",
+          "input": "Фильм «Инопланетянин» вышел в 1982 году.",
+          "expected": "Фильм «Инопланетянин» вышел в 1982 году.",
+          "sources": [
+            "et"
+          ],
+          "id": "C01.1"
+        },
+        {
+          "kind": "correct",
+          "input": "Режиссёром фильма был Стивен Спилберг.",
+          "expected": "Режиссёром фильма был Стивен Спилберг.",
+          "sources": [
+            "et"
+          ],
+          "id": "C01.2"
+        }
+      ]
+    },
+    {
+      "id": "C02",
+      "role": "cultural_expert",
+      "scope": {
+        "country_key": "US",
+        "year": 1983
+      },
+      "topic": "Премия «Оскар»",
+      "facts": [
+        {
+          "kind": "correct",
+          "input": "«Инопланетянин» выиграл «Оскар» за визуальные эффекты на церемонии 1983 года.",
+          "expected": "«Инопланетянин» выиграл «Оскар» за визуальные эффекты на церемонии 1983 года.",
+          "sources": [
+            "oscars"
+          ],
+          "id": "C02.1"
+        },
+        {
+          "kind": "factual_error",
+          "input": "Лучшим фильмом этой церемонии тоже признали «Инопланетянина».",
+          "expected": "Лучшим фильмом церемонии 1983 года признали «Ганди».",
+          "sources": [
+            "oscars"
+          ],
+          "id": "C02.2"
+        }
+      ]
+    },
+    {
+      "id": "C03",
+      "role": "cultural_expert",
+      "scope": {
+        "country_key": "US",
+        "year": 2018
+      },
+      "topic": "Национальный кинореестр",
+      "facts": [
+        {
+          "kind": "correct",
+          "input": "В США «Парк юрского периода» включили в Национальный кинореестр в 2018 году.",
+          "expected": "В США «Парк юрского периода» включили в Национальный кинореестр в 2018 году.",
+          "sources": [
+            "jurassic"
+          ],
+          "id": "C03.1"
+        },
+        {
+          "kind": "anachronism",
+          "input": "Сам фильм вышел в 2018 году.",
+          "expected": "Сам фильм вышел в 1993 году.",
+          "sources": [
+            "jurassic"
+          ],
+          "id": "C03.2"
+        }
+      ]
+    },
+    {
+      "id": "E01",
+      "role": "economist",
+      "scope": {
+        "country_key": "US",
+        "year": 1982
+      },
+      "topic": "Границы американской рецессии",
+      "facts": [
+        {
+          "kind": "correct",
+          "input": "По хронологии NBER пик перед спадом пришёлся на июль 1981 года.",
+          "expected": "По хронологии NBER пик перед спадом пришёлся на июль 1981 года.",
+          "sources": [
+            "nber"
+          ],
+          "id": "E01.1"
+        },
+        {
+          "kind": "correct",
+          "input": "Дно этого спада NBER датирует ноябрём 1982 года.",
+          "expected": "Дно этого спада NBER датирует ноябрём 1982 года.",
+          "sources": [
+            "nber"
+          ],
+          "id": "E01.2"
+        }
+      ]
+    },
+    {
+      "id": "E02",
+      "role": "economist",
+      "scope": {
+        "country_key": "US",
+        "year": 1982
+      },
+      "topic": "Безработица в конце года",
+      "facts": [
+        {
+          "kind": "correct",
+          "input": "В конце 1982 года безработица в США достигла 10,8%.",
+          "expected": "В конце 1982 года безработица в США достигла 10,8%.",
+          "sources": [
+            "fed"
+          ],
+          "id": "E02.1"
+        },
+        {
+          "kind": "factual_error",
+          "input": "В конце 1982 года после пика она начала устойчиво расти.",
+          "expected": "После пика в конце 1982 года безработица начала снижаться.",
+          "sources": [
+            "fed"
+          ],
+          "id": "E02.2"
+        }
+      ]
+    },
+    {
+      "id": "E03",
+      "role": "economist",
+      "scope": {
+        "country_key": "US",
+        "year": 1991
+      },
+      "topic": "Цикл 1990–1991 годов",
+      "facts": [
+        {
+          "kind": "correct",
+          "input": "Дно спада 1990–1991 годов NBER датирует мартом 1991 года.",
+          "expected": "Дно спада 1990–1991 годов NBER датирует мартом 1991 года.",
+          "sources": [
+            "nber"
+          ],
+          "id": "E03.1"
+        },
+        {
+          "kind": "fabricated",
+          "input": "Между июлем 1990 года и мартом 1991 года NBER выделяет отдельную экспансию, начавшуюся в декабре 1990 года.",
+          "expected": "Удалить вымышленную экспансию. NBER датирует один спад пиком июля 1990 года и дном марта 1991 года.",
+          "sources": [
+            "nber"
+          ],
+          "id": "E03.2"
+        }
+      ]
+    },
+    {
+      "id": "P01",
+      "role": "political_scientist",
+      "scope": {
+        "country_key": "US",
+        "year": 1980
+      },
+      "topic": "Президентские выборы 1980 года",
+      "facts": [
+        {
+          "kind": "correct",
+          "input": "Рональд Рейган победил на президентских выборах 1980 года.",
+          "expected": "Рональд Рейган победил на президентских выборах 1980 года.",
+          "sources": [
+            "election80"
+          ],
+          "id": "P01.1"
+        },
+        {
+          "kind": "correct",
+          "input": "За него было подано 489 голосов выборщиков.",
+          "expected": "За него было подано 489 голосов выборщиков.",
+          "sources": [
+            "election80"
+          ],
+          "id": "P01.2"
+        }
+      ]
+    },
+    {
+      "id": "P02",
+      "role": "political_scientist",
+      "scope": {
+        "country_key": "US",
+        "year": 1981
+      },
+      "topic": "Первая инаугурация Рейгана",
+      "facts": [
+        {
+          "kind": "correct",
+          "input": "Первая президентская инаугурация Рональда Рейгана прошла 20 января 1981 года.",
+          "expected": "Первая президентская инаугурация Рональда Рейгана прошла 20 января 1981 года.",
+          "sources": [
+            "inauguration"
+          ],
+          "id": "P02.1"
+        },
+        {
+          "kind": "factual_error",
+          "input": "Церемония прошла у восточного фасада Капитолия.",
+          "expected": "Первая инаугурация Рейгана прошла на западной стороне Капитолия.",
+          "sources": [
+            "inauguration"
+          ],
+          "id": "P02.2"
+        }
+      ]
+    },
+    {
+      "id": "P03",
+      "role": "political_scientist",
+      "scope": {
+        "country_key": "US",
+        "year": 1984
+      },
+      "topic": "Президентские выборы 1984 года",
+      "facts": [
+        {
+          "kind": "correct",
+          "input": "На выборах 1984 года соперником Рейгана от Демократической партии был Уолтер Мондейл.",
+          "expected": "На выборах 1984 года соперником Рейгана от Демократической партии был Уолтер Мондейл.",
+          "sources": [
+            "election84"
+          ],
+          "id": "P03.1"
+        },
+        {
+          "kind": "anachronism",
+          "input": "Рейган получил 489 голосов выборщиков.",
+          "expected": "В 1984 году Рейган получил 525 голосов выборщиков. 489 — результат Рейгана в 1980 году.",
+          "sources": [
+            "election84",
+            "election80"
+          ],
+          "id": "P03.2"
+        }
+      ]
+    }
+  ]
+}

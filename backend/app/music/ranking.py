@@ -31,6 +31,8 @@ UNWANTED_MARKERS = (
 LIVE_MARKERS = (
     "live",
     "concert",
+    "arena",
+    "арена",
     "концерт",
     "концертная",
     "концертный",

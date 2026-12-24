@@ -11,7 +11,7 @@ def test_seed_catalog(tmp_path):
         str(tmp_path / "catalog.db")
     )
 
-    assert seed_catalog(repository) == 5
+    assert seed_catalog(repository) == 4
 
     for _, country, year, _, _, _ in SEED_DATA:
         request = EraRequest(
@@ -58,7 +58,7 @@ def test_seed_does_not_invent_missing_years(tmp_path):
 
     request = EraRequest(
         country_key="US",
-        year=1960,
+        year=1980,
     )
 
     assert repository.find_recordings(request) == []

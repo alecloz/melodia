@@ -42,6 +42,11 @@ export type Trace = {
   run_elapsed_ms: number
   call_count: number
   diagnostic_code?: string | null
+  finish_reason?: string | null
+  provider_stage?: string | null
+  provider_request_id?: string | null
+  provider_model?: string | null
+  provider_http_status?: number | null
   tool?: string | null
   cache_scope?: 'epoch' | 'music' | null
   category_role?: Role | null
@@ -125,7 +130,13 @@ export type Research = ResearchTarget & {
     ready_roles: Role[]
     snapshot_only: boolean
   } | null
-  token_usage?: { prompt_tokens: number | null; completion_tokens: number | null; measured_calls: number } | null
+  token_usage?: {
+    prompt_tokens: number | null
+    completion_tokens: number | null
+    total_tokens?: number | null
+    measured_calls: number
+    complete?: boolean | null
+  } | null
   timing?: ResearchTiming | null
 }
 export type ResearchTiming = { ttfvr_ms: number | null; total_ms: number; outcome: string }
@@ -259,6 +270,7 @@ export async function researchStream(
   const separator = /\r?\n\r?\n/
   let buffer = ''
   let runId: string | undefined
+  let matchedQuery = query
   try {
     while (true) {
       const { done, value } = await reader.read()
@@ -272,15 +284,26 @@ export async function researchStream(
         end = separator.exec(buffer)
         if (!event) continue
         const { name, data } = event
-        if (name === 'research_started' && !runId && researchMatches(query, data)) {
-          runId = data.run_id
-          if (runId) onStart(runId)
+        if (name === 'research_started' && !runId) {
+          const candidate = !('work_id' in query) &&
+            query.recording_id === undefined &&
+            (query.part ?? 'all') === 'all' &&
+            typeof data.recording_id === 'string' &&
+            data.recording_id.length > 0
+            ? { ...query, recording_id: data.recording_id }
+            : query
+
+          if (researchMatches(candidate, data)) {
+            matchedQuery = candidate
+            runId = data.run_id
+            if (runId) onStart(runId)
+          }
         }
         if (name === 'error' && (!data.error.run_id || !runId || data.error.run_id === runId)) {
           throw new ApiError(data.error, 0, data.timing)
         }
         if (!runId || data.run_id !== runId) continue
-        if (name === 'research_finished' && researchMatches(query, data)) return data
+        if (name === 'research_finished' && researchMatches(matchedQuery, data)) return data
         if (name === data.event && (data.role || data.cache_scope)) onTrace(data)
       }
     }
@@ -288,4 +311,30 @@ export async function researchStream(
     await reader.cancel().catch(() => undefined)
     reader.releaseLock()
   }
+}
+
+
+export async function clearResearchCache(era?: Era): Promise<{ deleted: number }> {
+  const params = era
+    ? '?' + new URLSearchParams({
+        country_key: era.country_key,
+        year: String(era.year),
+      }).toString()
+    : ''
+
+  const response = await fetch(`/api/research/cache${params}`, {
+    method: 'DELETE',
+    credentials: 'same-origin',
+    cache: 'no-store',
+  })
+
+  if (!response.ok) {
+    const data = await response.json().catch(() => undefined)
+    throw new ApiError(data?.error ?? {
+      status: response.status,
+      code: `HTTP_${response.status}`,
+    })
+  }
+
+  return response.json()
 }

@@ -3,7 +3,7 @@ import json
 
 from pydantic import Field, ValidationError
 
-from backend.app.agents.contracts import AgentContract, ResearchScope, Role
+from backend.app.agents.contracts import AgentContract, EraRequest, ResearchScope, Role
 from backend.app.agents.graph import ACTIVE_ROLES
 from backend.app.agents.factcheck_contract import factcheck_mode, TECHNICAL
 from backend.app.api_contracts import ContextMaterial, FactcheckEntry, PublishedClaim, PublishedNarrative, ResearchResponse
@@ -14,6 +14,7 @@ from backend.app.agents import history_profile
 
 
 CONTEXT_VERSION = "epoch-music-6"
+DIRECT_EPOCH_SCOPE_VERSION = "epoch-scope-1"
 MUSIC_SOURCE_VERSION = "song-sources-6"
 VERIFICATION_VERSION = "narrative-review-1"
 EPOCH_ROLES = tuple(role for role in ACTIVE_ROLES if role != "musicologist")
@@ -116,10 +117,20 @@ def _store_history_cache(repository, owner, era, context_version,
         )
 
 
-def load_verified(repository: CatalogRepository, owner: str, era: ResearchScope, recording_id: str | None):
+def _epoch_context_version(era: ResearchScope, direct: bool) -> str:
+    if direct and isinstance(era, EraRequest):
+        return f"{CONTEXT_VERSION}:{DIRECT_EPOCH_SCOPE_VERSION}"
+    return CONTEXT_VERSION
+
+
+def load_verified(
+    repository: CatalogRepository, owner: str, era: ResearchScope,
+    recording_id: str | None, *, direct: bool = False,
+):
     snapshots = {}
     for role, payload in _history_cache_rows(
-        repository, owner, era, recording_id or getattr(era, "work_id", None), CONTEXT_VERSION, f"{VERIFICATION_VERSION}:{factcheck_mode()}",
+        repository, owner, era, recording_id or getattr(era, "work_id", None),
+        _epoch_context_version(era, direct), f"{VERIFICATION_VERSION}:{factcheck_mode()}",
         music_version=f"{CONTEXT_VERSION}:{MUSIC_SOURCE_VERSION}",
     ):
         try:
@@ -137,9 +148,10 @@ def load_verified(repository: CatalogRepository, owner: str, era: ResearchScope,
 
 def save_verified(
     repository: CatalogRepository, owner: str, era: ResearchScope, recording_id: str | None,
-    result: ResearchResponse, started_at: int,
+    result: ResearchResponse, started_at: int, *, direct: bool = False,
 ):
     entries = []
+    epoch_context_version = _epoch_context_version(era, direct)
     history = result.model_dump(mode="json", exclude={"recordings"})
     # Private diagnostics are archived separately from the verified replay payload.
     history["drafts"] = {agent.role: agent.generated_texts for agent in result.agents}
@@ -147,7 +159,7 @@ def save_verified(
     with closing(repository._connect()) as db, db:
         db.execute("INSERT OR IGNORE INTO research_runs VALUES (?,?,?,?,?)", (
             owner, str(result.run_id), started_at,
-            f"{CONTEXT_VERSION}:{MUSIC_SOURCE_VERSION}:{VERIFICATION_VERSION}:{factcheck_mode()}",
+            f"{epoch_context_version}:{MUSIC_SOURCE_VERSION}:{VERIFICATION_VERSION}:{factcheck_mode()}",
             json.dumps(history, ensure_ascii=False),
         ))
     for agent in result.agents:
@@ -198,6 +210,6 @@ def save_verified(
         if snapshot.matches(role, recording_id):
             entries.append((music_key if role == "musicologist" else "", role, snapshot.model_copy(update={"review_policy": 'a635-editorial-review-1'}).model_dump_json()))
     _store_history_cache(
-        repository, owner, era, CONTEXT_VERSION, f"{VERIFICATION_VERSION}:{factcheck_mode()}", entries, started_at,
+        repository, owner, era, epoch_context_version, f"{VERIFICATION_VERSION}:{factcheck_mode()}", entries, started_at,
         music_version=f"{CONTEXT_VERSION}:{MUSIC_SOURCE_VERSION}",
     )

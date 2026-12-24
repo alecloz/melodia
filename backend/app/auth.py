@@ -291,6 +291,72 @@ def register_auth_routes(app: FastAPI, settings: AuthSettings, google: GoogleOID
         user = {"name": profile.name, "picture": profile.picture} if profile else None
         return JSONResponse({"user": user}, headers=PRIVATE_HEADERS)
 
+    @app.get("/api/favorites", tags=["Favorites"])
+    def list_favorites(request: Request):
+        if not allowed_scheme(request):
+            return forbidden()
+
+        if google is None:
+            return Response(status_code=401, headers=PRIVATE_HEADERS)
+
+        store = request.app.state.auth_store
+        session = request.cookies.get(session_cookie, "")
+        ids = store.get_favorites(session)
+
+        if ids is None:
+            return Response(status_code=401, headers=PRIVATE_HEADERS)
+
+        catalog = request.app.state.catalog
+        recordings = []
+
+        for recording_id in ids:
+            item = catalog.get_favorite_recording(recording_id)
+            if item is not None:
+                recordings.append(item)
+
+        return JSONResponse(
+            {"favorites": recordings},
+            headers=PRIVATE_HEADERS,
+        )
+
+    @app.put("/api/favorites/{recording_id}", tags=["Favorites"])
+    def add_favorite(recording_id: str, request: Request):
+        if not allowed_post(request):
+            return forbidden()
+
+        if google is None:
+            return Response(status_code=401, headers=PRIVATE_HEADERS)
+
+        store = request.app.state.auth_store
+        session = request.cookies.get(session_cookie, "")
+
+        if store.get_profile(session) is None:
+            return Response(status_code=401, headers=PRIVATE_HEADERS)
+
+        if request.app.state.catalog.get_favorite_recording(recording_id) is None:
+            return Response(status_code=404, headers=PRIVATE_HEADERS)
+
+        if not store.add_favorite(session, recording_id):
+            return Response(status_code=401, headers=PRIVATE_HEADERS)
+
+        return Response(status_code=204, headers=PRIVATE_HEADERS)
+
+    @app.delete("/api/favorites/{recording_id}", tags=["Favorites"])
+    def remove_favorite(recording_id: str, request: Request):
+        if not allowed_post(request):
+            return forbidden()
+
+        if google is None:
+            return Response(status_code=401, headers=PRIVATE_HEADERS)
+
+        store = request.app.state.auth_store
+        session = request.cookies.get(session_cookie, "")
+
+        if not store.remove_favorite(session, recording_id):
+            return Response(status_code=401, headers=PRIVATE_HEADERS)
+
+        return Response(status_code=204, headers=PRIVATE_HEADERS)
+
     @app.post("/api/auth/logout", tags=["Auth"])
     def logout(request: Request):
         if not allowed_post(request):

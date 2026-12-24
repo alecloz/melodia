@@ -34,11 +34,14 @@ class AgentContract(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
+EraYear = Annotated[int, Field(strict=True, ge=1980, le=2020)]
+
+
 class EraRequest(AgentContract):
     """Запрос на исследование страны и года."""
 
     country_key: Country
-    year: Year
+    year: EraYear
 
 
 class ClassicalRequest(AgentContract):

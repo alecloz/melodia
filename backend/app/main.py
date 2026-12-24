@@ -26,7 +26,9 @@ from backend.app.api_contracts import (
     CatalogQuery, CatalogResponse, EraResearchRequest, ErrorResponse, HealthResponse,
     PlaybackCandidate, PlaybackRequest, PlaybackResponse, ResearchResponse,
 )
-from backend.app.api_research import ModelFactory, ResearchService, api_error
+from backend.app.api_research import (
+    GeneratorFactory, JudgeFactory, ModelFactory, ResearchService, ResearchWorkflow, api_error,
+)
 from backend.app.auth import LOOPBACK, AuthSettings, GoogleOIDC, register_auth_routes
 from backend.app.auth_store import AuthStore
 from backend.app.catalog.repository import CatalogRepository
@@ -34,6 +36,7 @@ from backend.app.catalog.classical import WORKS
 from backend.app.catalog.curation import HELD, seed_builtin
 from backend.app.catalog.editorial import seed_editorial
 from backend.app.music.factory import create_music_service, is_provider_enabled, filter_recording_playback
+from backend.app.music.availability import sort_by_availability
 from backend.app.music.models import Provider, Track
 from backend.app.music.providers.local import resolve_local_file
 from backend.app.music.service import MusicService
@@ -167,6 +170,9 @@ def create_app(
     repository: CatalogRepository | None = None,
     music_service: MusicService | None = None,
     model_factory: ModelFactory | None = None,
+    workflow: ResearchWorkflow = "direct",
+    generator_factory: GeneratorFactory | None = None,
+    judge_factory: JudgeFactory | None = None,
     max_researches: int = 2,
     auth_settings: AuthSettings | None = None,
     google_oidc: GoogleOIDC | None = None,
@@ -188,7 +194,10 @@ def create_app(
             seed_editorial(catalog)
         app.state.catalog = catalog
         app.state.music = music_service if music_service is not None else create_music_service()
-        app.state.research = ResearchService(catalog, model_factory, max_researches)
+        app.state.research = ResearchService(
+            catalog, model_factory, max_researches, workflow=workflow,
+            generator_factory=generator_factory, judge_factory=judge_factory,
+        )
         if google is not None:
             app.state.auth_store = AuthStore(auth.db_path)
         yield
@@ -198,7 +207,7 @@ def create_app(
     app.add_middleware(
         CORSMiddleware,
         allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
-        allow_methods=["GET", "POST"],
+        allow_methods=["GET", "POST", "PUT", "DELETE"],
         allow_headers=["Content-Type", "X-Melodia-Research-Client"],
         expose_headers=["Retry-After"],
     )
@@ -250,7 +259,7 @@ def create_app(
         recordings = request.app.state.catalog.find_recordings(selected_era)
         return CatalogResponse(
             **selected_era.model_dump(),
-            recordings=[filter_recording_playback(item) for item in recordings],
+            recordings=[filter_recording_playback(item) for item in sort_by_availability(recordings)],
         )
 
     @app.get("/api/catalog/eras", tags=["Music"], responses=error_responses(500))
@@ -293,6 +302,73 @@ def create_app(
             return error_json(api_error(500))
         private_research(response, cookie)
         return outcome
+
+    @app.delete("/api/research/cache", tags=["Research"], responses=error_responses(422))
+    def clear_research_cache(
+        request: Request,
+        country_key: str | None = None,
+        year: str | None = None,
+    ):
+        origins = request.headers.getlist("origin")
+        allowed_origins = {
+            "http://localhost:5173",
+            "http://127.0.0.1:5173",
+        } if auth.environment != "production" else {
+            f"https://{auth.host}",
+        }
+
+        if len(origins) != 1 or origins[0] not in allowed_origins:
+            return private_research(error_json(api_error(403)), None)
+
+        era = None
+        query_string = request.scope["query_string"]
+        if query_string:
+            params = request.query_params
+            if (
+                len(query_string.split(b"&")) != 2
+                or len(params.multi_items()) != 2
+                or set(params) != {"country_key", "year"}
+                or country_key is None
+                or year is None
+                or re.fullmatch(r"[0-9]{4}", year) is None
+            ):
+                return private_research(error_json(api_error(422)), None)
+            try:
+                era = EraRequest(country_key=country_key, year=int(year))
+            except ValidationError:
+                return private_research(error_json(api_error(422)), None)
+
+        owner, _ = research_session(request, create=False)
+
+        if owner is None:
+            return JSONResponse(
+                {"deleted": 0},
+                headers={"Cache-Control": "no-store"},
+            )
+
+        deleted = request.app.state.research.clear_cache(
+            owner,
+            era.country_key if era else None,
+            era.year if era else None,
+        )
+
+        if deleted is None:
+            return JSONResponse(
+                {
+                    "error": {
+                        "code": "RESEARCH_IN_PROGRESS",
+                        "message": "Cache cannot be cleared during research.",
+                        "status": 409,
+                    }
+                },
+                status_code=409,
+                headers={"Cache-Control": "no-store"},
+            )
+
+        return JSONResponse(
+            {"deleted": deleted},
+            headers={"Cache-Control": "no-store"},
+        )
 
     @app.post("/api/research/context", tags=["Research"], responses=error_responses(404, 422, 500))
     def cached_research(selection: EraResearchRequest, request: Request, response: Response) -> ResearchResponse:
@@ -410,6 +486,19 @@ def create_app(
             candidates = _playback_candidates(
                 request.app.state.music, track, {Provider(provider) for provider in body.excluded_providers}, failed,
             )
+        provider_priority = {
+            Provider.ZVUK: 0,
+            Provider.YANDEX: 1,
+            Provider.LOCAL: 2,
+            Provider.BANDCAMP: 3,
+            Provider.RUTUBE: 4,
+            Provider.YOUTUBE: 5,
+        }
+
+        candidates.sort(
+            key=lambda source: provider_priority.get(source.provider, 99)
+        )
+
         return PlaybackResponse(
             recording_id=recording.recording_id, title=recording.title, artist=recording.artist,
             status="candidates_found" if candidates else "unavailable", sources=candidates,
@@ -417,7 +506,7 @@ def create_app(
                 is_provider_enabled(provider)
                 and provider.value not in body.excluded_providers
                 for provider in (
-                    Provider.YANDEX, Provider.ZVUK, Provider.LOCAL,
+                    Provider.ZVUK, Provider.YANDEX, Provider.LOCAL,
                     Provider.BANDCAMP, Provider.RUTUBE,
                     Provider.YOUTUBE,
                 )

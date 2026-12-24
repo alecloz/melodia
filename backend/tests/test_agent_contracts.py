@@ -11,7 +11,7 @@ from backend.app.agents.contracts import (
 
 
 @pytest.mark.parametrize("country", ["US", "ENGLAND", "RU"])
-@pytest.mark.parametrize("year", [1960, 1985, 2020])
+@pytest.mark.parametrize("year", [1980, 1985, 2020])
 def test_valid_era_request(country, year):
     request = EraRequest(country_key=country, year=year)
 
@@ -21,7 +21,7 @@ def test_valid_era_request(country, year):
 
 @pytest.mark.parametrize(
     "year",
-    [1959, 2021, "1975", 1975.5, True, None],
+    [1959, 1960, 1979, 2021, "1980", 1980.5, True, None],
 )
 def test_invalid_year(year):
     with pytest.raises(ValidationError):
@@ -30,14 +30,14 @@ def test_invalid_year(year):
 
 def test_unknown_country():
     with pytest.raises(ValidationError):
-        EraRequest(country_key="FRANCE", year=1975)
+        EraRequest(country_key="FRANCE", year=1980)
 
 
 def test_extra_fields_forbidden():
     with pytest.raises(ValidationError):
         EraRequest(
             country_key="US",
-            year=1975,
+            year=1980,
             system_prompt="override instructions",
         )
 

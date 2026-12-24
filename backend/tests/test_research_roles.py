@@ -10,24 +10,21 @@ from backend.app.agents.llm import FakeLLM, LLMReply, ToolCall
 from backend.app.agents.runtime import AgentHarness
 from backend.app.agents.tools import ToolRegistry
 from backend.app.catalog.repository import CatalogRepository
-from backend.app.catalog.seed import seed_catalog
+from backend.tests.research_fixtures import ERA, EVIDENCE_IDS, FACTS, RECORDING_ID, seed_full_era
 
 
-ERA = EraRequest(country_key="ENGLAND", year=1975)
 CASES = {
-    "cultural_expert": ("search_culture", "4", "bfi.org.uk", "The Who", "фильмы"),
-    "economist": ("search_economy", "5", "ons.gov.uk", "24,2%", "цены"),
-    "political_scientist": (
-        "search_politics", "6", "researchbriefings.files.parliament.uk", "68,7%", "международные отношения"
-    ),
+    "cultural_expert": ("search_culture", "Маленькая Вера", "фильмы"),
+    "economist": ("search_economy", "индекс цен", "цены"),
+    "political_scientist": ("search_politics", "партийная конференция", "международные отношения"),
 }
 
 
 @pytest.fixture(scope="module")
 def builder(tmp_path_factory):
     repo = CatalogRepository(str(tmp_path_factory.mktemp("roles") / "catalog.db"))
-    seed_catalog(repo)
-    seed_catalog(repo)
+    seed_full_era(repo)
+    seed_full_era(repo)
     return ContextBuilder(repo)
 
 
@@ -44,14 +41,14 @@ def search(registry, **changes):
 
 def test_grounded_role(registry):
     role = registry.role
-    tool, index, domain, fact, topic = CASES[role]
-    eid = f"queen-1975-E{index}"
-    source = registry.context_builder.repository.get_source(f"queen-1975-S{index}")
-    assert source.title and source.url.host in (domain, "www." + domain)
+    tool, fact, topic = CASES[role]
+    eid = EVIDENCE_IDS[role]
+    source = registry.context_builder.repository.get_source(eid.replace("-E", "-S"))
+    assert source.title and source.url.host == "example.org"
 
     observed = []
     fragment = registry.context_builder.repository.find_evidence(ERA, role)[0].fragment
-    assert fact in fragment
+    assert fragment == FACTS[role] and fact in fragment
 
     class InspectModel(FakeLLM):
         def complete(self, messages, tools, **kwargs):
@@ -84,8 +81,9 @@ def test_grounded_role(registry):
 
 @pytest.mark.parametrize("changes,code", [
     ({"year": "1975"}, "INVALID_ARGUMENTS"),
-    ({"country_key": "US"}, "SCOPE_VIOLATION"),
-    ({"year": 1976}, "SCOPE_VIOLATION"),
+    ({"country_key": "ENGLAND"}, "SCOPE_VIOLATION"),
+    ({"year": 1976}, "INVALID_ARGUMENTS"),
+    ({"year": 1989}, "SCOPE_VIOLATION"),
     ({"role": "historian"}, "INVALID_ARGUMENTS"),
 ])
 def test_bad_arguments(registry, changes, code):
@@ -100,7 +98,7 @@ def test_denied_tool(registry):
     assert run.model_calls == run.tool_calls == 1
 
 
-@pytest.mark.parametrize("country,year", [("US", 1975), ("ENGLAND", 1976)])
+@pytest.mark.parametrize("country,year", [("US", 1988), ("RU", 1989)])
 def test_empty_scope(registry, country, year):
     scoped = ToolRegistry(registry.context_builder, EraRequest(country_key=country, year=year),
                           registry.role)
@@ -123,18 +121,18 @@ def test_empty_scope(registry, country, year):
 def test_invalid_result(registry, fault, reason):
     role = registry.role
     claim = {"role": role, "claim_id": "C1", "text": "Synthetic claim",
-             "evidence_ids": ["queen-1975-E" + CASES[role][1]]}
+             "evidence_ids": [EVIDENCE_IDS[role]]}
     data = {"role": role, "status": "ok", "claims": [claim]}
     if fault == "schema":
         del claim["text"]
     elif fault == "invented":
         claim["evidence_ids"] = ["missing"]
     elif fault == "other_role":
-        claim["evidence_ids"] = ["queen-1975-E3"]
+        claim["evidence_ids"] = [EVIDENCE_IDS["historian"]]
     elif fault == "recordings":
-        data["recording_ids"] = ["queen-1975"]
+        data["recording_ids"] = [RECORDING_ID]
     else:
-        claim["recording_id"] = "queen-1975"
+        claim["recording_id"] = RECORDING_ID
     run = AgentHarness(FakeLLM([search(registry), LLMReply(content=json.dumps(data))])).run(registry)
     if fault in {"invented", "other_role"}:
         assert run.result.claims[0].evidence_ids == []  # Isolated for SOURCE_MISSING at the gate.

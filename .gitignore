@@ -59,7 +59,15 @@ build/
 *.dump
 *.bak
 *.log
+*.log.*
 logs/
+/backups/
+/melodia_frontend.zip
+/melodia_qa_source.zip
+*.tmp
+*.temp
+*.swp
+*~
 
 # Чувствительные отчёты, состояние браузера и записи сеансов
 reports/
@@ -85,3 +93,12 @@ junit*.xml
 
 # Local music library
 /data/music/
+*.mp3
+*.flac
+*.wav
+*.m4a
+*.aac
+*.ogg
+*.opus
+*.aiff
+*.wma

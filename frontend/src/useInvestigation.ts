@@ -265,6 +265,24 @@ export function useInvestigation(query: ResearchQuery | null, {
     }
   }, [snapshot, query, reuse, session])
 
+  function resetCache(era?: { country_key: string; year: number }) {
+    // The DELETE may finish after the user has switched epochs or sessions.
+    const epoch = activeEpoch.current
+    if (epoch && !epoch.startsWith(`${session}:`)) return
+    if (era && epoch !== `${session}:${era.country_key}:${era.year}`) return
+
+    research.current?.interrupt()
+    research.current?.controller.abort()
+    research.current = null
+    requested.current = null
+    activeEpoch.current = ''
+    researchedEpoch.current = false
+    previousSong.current = ''
+    songResults.current.clear()
+    setSnapshot(null)
+    setResearchAttempt(value => value + 1)
+  }
+
   function requestResearch() {
     if (!query || requested.current || research.current?.settled === false) return
     requested.current = { query, session }
@@ -292,5 +310,5 @@ export function useInvestigation(query: ResearchQuery | null, {
     ...freshRun(), result: reuse ? epochPreview(snapshot, query, session) : null,
     loadingContext: false, running: false,
   }
-  return { investigation: { ...investigation, cancelledRuns: cancelledRuns.current }, cancelResearch, requestResearch }
+  return { investigation: { ...investigation, cancelledRuns: cancelledRuns.current }, cancelResearch, requestResearch, resetCache }
 }

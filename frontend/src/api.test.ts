@@ -73,3 +73,55 @@ describe('SSE', () => {
     expect(onStart).not.toHaveBeenCalled()
   })
 })
+
+describe('SSE recording identity', () => {
+  it('accepts an automatically selected recording', async () => {
+    const target = { ...era, recording_id: 'track-a', run_id: 'our-id' }
+    const result = { ...target, status: 'ok' }
+
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(
+      frame('research_started', target) +
+      frame('research_finished', result),
+      { headers: { 'Content-Type': 'text/event-stream' } },
+    )))
+
+    const onStart = vi.fn()
+    await expect(researchStream(
+      era, new AbortController().signal, onStart, vi.fn(),
+    )).resolves.toEqual(result)
+    expect(onStart).toHaveBeenCalledExactlyOnceWith('our-id')
+  })
+
+  it('rejects a recording changed during research', async () => {
+    const target = { ...era, recording_id: 'track-a', run_id: 'our-id' }
+
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(
+      frame('research_started', target) +
+      frame('research_finished', { ...target, recording_id: 'track-b' }),
+      { headers: { 'Content-Type': 'text/event-stream' } },
+    )))
+
+    const onStart = vi.fn()
+    await expect(researchStream(
+      era, new AbortController().signal, onStart, vi.fn(),
+    )).rejects.toThrow('Research stream ended before the terminal event')
+    expect(onStart).toHaveBeenCalledExactlyOnceWith('our-id')
+  })
+
+  it('rejects substitution of an explicitly requested recording', async () => {
+    const query = { ...era, recording_id: 'track-a' }
+    const target = { ...era, recording_id: 'track-b', run_id: 'our-id' }
+
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(
+      frame('research_started', target) +
+      frame('research_finished', target),
+      { headers: { 'Content-Type': 'text/event-stream' } },
+    )))
+
+    const onStart = vi.fn()
+    await expect(researchStream(
+      query, new AbortController().signal, onStart, vi.fn(),
+    )).rejects.toThrow('Research stream ended before the terminal event')
+    expect(onStart).not.toHaveBeenCalled()
+  })
+})

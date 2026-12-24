@@ -67,9 +67,9 @@ def research_result_tool(messages: list[dict]) -> dict:
 def _metrics(response) -> ModelMetrics:
     usage = getattr(response, "usage", None)
     reason = getattr(response.choices[0], "finish_reason", None) if response.choices else None
-    return ModelMetrics(
-        prompt_tokens=getattr(usage, "prompt_tokens", None),
-        completion_tokens=getattr(usage, "completion_tokens", None),
+    return ModelMetrics.from_usage(
+        usage,
+        provider_stage="chat",
         finish_reason=reason if reason in {"stop", "function_call", "length", "error", "blacklist"} else None,
     )
 
@@ -127,7 +127,7 @@ class GigaChatLLM:
 
         if len(tools) == 1 and tools[0]["name"] == "submit_verdicts":
             function_call = {"name": "submit_verdicts"}
-        if has_tool_result and tools:
+        if has_tool_result:
             request_tools.append(research_result_tool(messages))
 
             function_call = {
@@ -150,6 +150,7 @@ class GigaChatLLM:
 
         def timed(metrics):
             return replace(metrics, queue_ms=queue_ms,
+                           provider_model=self.model,
                            provider_ms=round((monotonic() - call_at) * 1000) if call_at is not None else None)
 
         try:
@@ -205,15 +206,21 @@ class GigaChatLLM:
                 requested = error.retry_after
                 if math.isfinite(requested) and requested > 0:
                     delay = requested
+            try:
+                body = json.loads(error.content) if error.content else None
+            except ValueError:
+                body = None
+            usage = body.get("usage") if stage == "chat" and isinstance(body, dict) else None
             raise ModelCallError(
-                f"MODEL_HTTP_{status}", retry_after=delay, metrics=timed(ModelMetrics(provider_stage=stage)),
+                f"MODEL_HTTP_{status}", retry_after=delay,
+                metrics=timed(ModelMetrics.from_usage(usage, provider_stage=stage, provider_http_status=status)),
             ) from None
         except httpx.TransportError:
             raise ModelCallError("MODEL_TRANSPORT", retry_after=0.5, metrics=timed(ModelMetrics())) from None
 
-        if not response.choices:
-            raise ModelCallError("MODEL_INVALID_RESPONSE", retry_after=0)
         metrics = timed(_metrics(response))
+        if not response.choices:
+            raise ModelCallError("MODEL_INVALID_RESPONSE", retry_after=0, metrics=metrics)
         if metrics.finish_reason == "length":
             raise ModelCallError("MODEL_OUTPUT_LIMIT", metrics=metrics)
         if metrics.finish_reason == "error":

@@ -15,13 +15,16 @@ from backend.app.agents.factchecker import (
     FactChecker,
     VerificationResult,
 )
+
 from backend.app.agents.llm import LLMClient
-from backend.app.agents.narrative_factchecker import NarrativeFactChecker
+from backend.app.agents.narrative_factchecker import NarrativeFactChecker, build_judge_messages
+from backend.app.agents.narrative_prompts import narrative_scope_json
 from backend.app.agents.observability import ResearchCancelled, RunControl
 from backend.app.agents.runtime import (
     AgentHarness,
     AgentExecution,
 )
+
 from backend.app.agents.tools import ToolRegistry
 
 
@@ -71,8 +74,6 @@ class CheckedClaim:
         verification: VerificationResult,
         context_ref: str | None = None,
     ):
-        # Храним неизменяемые значения, а наружу возвращаем копии.
-        # frozen=True сам по себе не защищает вложенные модели и списки.
         object.__setattr__(self, "_claim_json", claim.model_dump_json())
         object.__setattr__(self, "_verdict_json", verification.verdict.model_dump_json())
         object.__setattr__(self, "_status", verification.status)
@@ -283,7 +284,8 @@ class ResearchOrchestrator:
             if role == "musicologist":
                 pipeline.music_started.set()
             try:
-                if self.prepare_role is not None:
+                # В режиме прямой генерации поиск не выполняется.
+                if not self.narrative_mode and self.prepare_role is not None:
                     search_started = monotonic()
                     self.prepare_role(role)
                     control.publish({"event": "source_finished", "role": role, "status": "ok",
@@ -396,26 +398,15 @@ class ResearchOrchestrator:
                     "elapsed_ms": 0,
                 })
 
-                registry = ToolRegistry(
-                    context_builder=self.context_builder,
-                    request=request,
-                    role=role,
-                )
-
-                from backend.app.agents.narrative_factchecker import (
-                    build_judge_messages,
-                )
-
-                judge_snapshot = registry.snapshot()
-                materials = judge_snapshot.payload_json
+                # Судья получает только контекст запроса и рассказ агента.
+                # Получение внешних и локальных свидетельств отключено.
                 original_narrative = execution.result.narrative
+                scope = narrative_scope_json(request, role)
                 judge_messages = build_judge_messages(
                     original_narrative,
-                    request.model_dump_json(),
-                    materials,
+                    scope,
                 )
                 judge_context = {
-                    **judge_snapshot.trace_summary(),
                     "checked_claim_role": role,
                     "judge_messages": judge_messages,
                     "original_narrative": original_narrative,
@@ -440,8 +431,8 @@ class ResearchOrchestrator:
 
                 review = self.narrative_factchecker.review(
                     narrative=execution.result.narrative,
-                    scope=request.model_dump_json(),
-                    materials=materials,
+                    scope=scope,
+                    role=role,
                 )
 
                 retryable = (
@@ -509,9 +500,9 @@ class ResearchOrchestrator:
 
                         review = self.narrative_factchecker.review(
                             narrative=execution.result.narrative,
-                            scope=request.model_dump_json(),
-                            materials=materials,
+                            scope=scope,
                             timeout=remaining,
+                            role=role,
                         )
 
                 control.checkpoint()
@@ -526,6 +517,10 @@ class ResearchOrchestrator:
                     "call": checker_calls,
                     "elapsed_ms": round(
                         (monotonic() - model_started_at) * 1000
+                    ),
+                    **(
+                        review.metrics.trace_fields()
+                        if review.metrics else {}
                     ),
                 })
 
@@ -591,6 +586,7 @@ class ResearchOrchestrator:
                         role, execution, batch,
                         research_ms, verification_ms,
                     )
+
                 checked.extend(batch)
                 published_roles += 1
             else:

@@ -276,6 +276,39 @@ class CatalogRepository:
                  music_version or context_version, context_version),
             ).fetchall()
 
+    def clear_verified_research(
+        self,
+        owner: str,
+        country_key: str | None = None,
+        year: int | None = None,
+    ) -> int:
+        """Delete cached research belonging to one owner."""
+        if not owner:
+            raise ValueError("Owner is required")
+
+        if (country_key is None) != (year is None):
+            raise ValueError("Country and year must be provided together")
+
+        if country_key is not None:
+            if country_key not in {"RU", "US", "ENGLAND"}:
+                raise ValueError("Unsupported country")
+            if type(year) is not int or not 1980 <= year <= 2020:
+                raise ValueError("Unsupported year")
+
+        with closing(self._connect()) as conn, conn:
+            if country_key is None:
+                cursor = conn.execute(
+                    "DELETE FROM verified_research WHERE owner = ?",
+                    (owner,),
+                )
+            else:
+                cursor = conn.execute(
+                    """DELETE FROM verified_research
+                       WHERE owner = ? AND country_key = ? AND year = ?""",
+                    (owner, country_key, year),
+                )
+            return cursor.rowcount
+
     def store_verified_research(self, owner, era, context_version, verification_version, entries, started_at, *, music_version=None):
         if not entries:
             return
@@ -608,6 +641,48 @@ class CatalogRepository:
             not any(source.verification == "playback_verified" for source in item.approved_playback or []),
             not item.approved_playback, item.approved_playback is not None,
         ))
+
+    def get_favorite_recording(self, recording_id: str) -> dict | None:
+        if recording_id in self.held_ids:
+            return None
+
+        with closing(self._connect()) as conn:
+            row = conn.execute(
+                "SELECT payload FROM recordings WHERE recording_id = ?",
+                (recording_id,),
+            ).fetchone()
+
+            if row is None:
+                return None
+
+            item = CatalogRecording.model_validate_json(row[0])
+
+            result = {
+                "recording_id": item.recording_id,
+                "title": item.title,
+                "artist": item.artist,
+                "country_key": item.country_key,
+                "year": item.popularity_year or item.release_year,
+            }
+
+            if not self.readonly:
+                editorial = conn.execute("""
+                    SELECT artist, title, country_key, year
+                    FROM editorial_selection
+                    WHERE recording_id = ?
+                    ORDER BY year
+                    LIMIT 1
+                """, (recording_id,)).fetchone()
+
+                if editorial:
+                    result.update(
+                        artist=editorial[0],
+                        title=editorial[1],
+                        country_key=editorial[2],
+                        year=editorial[3],
+                    )
+
+            return result
 
     def list_recorded_eras(self) -> list[EraRequest]:
         with closing(self._connect()) as conn, conn:

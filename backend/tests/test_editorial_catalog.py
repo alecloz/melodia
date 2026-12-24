@@ -63,6 +63,7 @@ def test_provider_search_resumes_without_replacing_saved_sources(tmp_path, monke
         def embeddable_ids(self, sources, region):
             return {"testVideo01"}
 
+    monkeypatch.setenv("PLAYBACK_YOUTUBE_ENABLED", "true")
     monkeypatch.setattr("backend.app.catalog.playback_audit.YouTubeProvider", YouTube)
     monkeypatch.setattr("backend.app.catalog.playback_audit.time.sleep", lambda _: None)
     for _ in range(2):

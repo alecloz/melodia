@@ -1,4 +1,5 @@
 from collections import deque
+from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Protocol
 
@@ -19,6 +20,19 @@ class ModelMetrics:
     provider_stage: str | None = None
     queue_ms: int | None = None
     provider_ms: int | None = None
+    provider_request_id: str | None = None
+    provider_model: str | None = None
+    provider_http_status: int | None = None
+    total_tokens: int | None = None
+
+    @classmethod
+    def from_usage(cls, usage, **metadata) -> "ModelMetrics":
+        counts = {}
+        for field in ("prompt_tokens", "completion_tokens", "total_tokens"):
+            value = usage.get(field) if isinstance(usage, Mapping) else getattr(usage, field, None)
+            if type(value) is int and value >= 0:
+                counts[field] = value
+        return cls(**counts, **metadata)
 
     def trace_fields(self) -> dict:
         return {key: value for key, value in vars(self).items() if value is not None}

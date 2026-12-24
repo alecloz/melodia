@@ -16,28 +16,18 @@ from backend.app.agents.graph import ResearchOrchestrator
 from backend.app.agents.llm import FakeLLM, LLMReply, ToolCall
 from backend.app.agents.tools import ROLE_TOOLS
 from backend.app.catalog.repository import CatalogRepository
-from backend.app.catalog.seed import seed_catalog
 from backend.live_research import summary
-
-
-ERA = EraRequest(country_key="ENGLAND", year=1975)
-IDS = {
-    "musicologist": "queen-1975-E1",
-    "historian": "queen-1975-E3",
-    "cultural_expert": "queen-1975-E4",
-    "economist": "queen-1975-E5",
-    "political_scientist": "queen-1975-E6",
-}
+from backend.tests.research_fixtures import ERA, EVIDENCE_IDS as IDS, RECORDING_ID, seed_full_era
 
 
 @pytest.fixture(scope="module")
 def repo(tmp_path_factory):
     repository = CatalogRepository(str(tmp_path_factory.mktemp("graph") / "catalog.db"))
-    seed_catalog(repository)
+    seed_full_era(repository)
     return repository
 
 
-def replies(role, era=ERA, ids=IDS, recording="queen-1975"):
+def replies(role, era=ERA, ids=IDS, recording=RECORDING_ID):
     return [
         LLMReply(tool_call=ToolCall(ROLE_TOOLS[role], era.model_dump())),
         LLMReply(content=json.dumps({
@@ -162,7 +152,7 @@ def test_partial_catalog_preserves_results(repo):
 
 
 def test_empty_graph(repo):
-    era = EraRequest(country_key="RU", year=1960)
+    era = EraRequest(country_key="RU", year=1980)
 
     def factory(role):
         return FakeLLM([

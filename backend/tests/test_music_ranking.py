@@ -8,6 +8,7 @@ from backend.app.music.ranking import (
     score_source,
     rank_sources,
     is_unwanted_version,
+    is_live_version,
 )
 
 
@@ -55,7 +56,7 @@ def test_remastered():
         "Queen - Bohemian Rhapsody (Remastered)"
     )
 
-    assert score_source(TRACK, source) == 90
+    assert score_source(TRACK, source) == 80
 
 
 @pytest.mark.parametrize("marker", [
@@ -63,13 +64,9 @@ def test_remastered():
     "Karaoke",
     "Reaction",
     "Remix",
-    "Live",
     "Кавер",
-    "Концерт",
     "Piano Tutorial",
     "Instrumental",
-    "Arena",
-    "Арена",
     "Разбор",
 ])
 def test_unwanted_versions(marker):
@@ -165,7 +162,7 @@ def test_regression_piano_tutorial():
 
 
 def test_regression_russian_concert():
-    """Концертная запись не должна попадать в выдачу."""
+    """Concert recordings are fallback sources."""
     track = Track(
         title="Группа крови",
         artist="Кино",
@@ -175,7 +172,11 @@ def test_regression_russian_concert():
         "Кино - Группа крови. (ЦСКА Арена 15.05.2021)"
     )
 
-    assert rank_sources(track, [source]) == []
+    assert is_live_version(track, source)
+    assert rank_sources(track, [source]) == [source]
+
+    studio = make_source(f"{track.artist} - {track.title}")
+    assert rank_sources(track, [source, studio]) == [studio, source]
 
 
 def test_russian_original():
@@ -188,3 +189,16 @@ def test_russian_original():
 
     assert score_source(track, source) == 80
     assert rank_sources(track, [source]) == [source]
+
+@pytest.mark.parametrize("marker", [
+    "Live", "\u041a\u043e\u043d\u0446\u0435\u0440\u0442",
+    "Arena", "\u0410\u0440\u0435\u043d\u0430",
+])
+def test_concert_versions_are_fallback(marker):
+    live = make_source(f"Queen - Bohemian Rhapsody ({marker})")
+    studio = make_source("Queen - Bohemian Rhapsody")
+
+    assert is_live_version(TRACK, live)
+    assert not is_unwanted_version(TRACK, live)
+    assert rank_sources(TRACK, [live]) == [live]
+    assert rank_sources(TRACK, [live, studio]) == [studio, live]

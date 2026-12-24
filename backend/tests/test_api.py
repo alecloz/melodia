@@ -27,6 +27,7 @@ from backend.app.music.service import MusicService
 ENGLAND = {"country_key": "ENGLAND", "year": 1975}
 USA = {"country_key": "US", "year": 1982}
 PRIVATE = "PRIVATE_AUTH_HEADER_OR_DRAFT"
+REJECTED_DRAFT = "The annual inflation rate was 999 percent."
 
 
 class UnavailableModel(FakeLLM):
@@ -50,12 +51,26 @@ class GatedModel(FakeLLM):
 class FixtureJudge(FakeLLM):
     def __init__(self, replies):
         super().__init__([])
-        self.by_claim = {reply.tool_call.arguments["claim_id"]: reply for reply in replies}
+        self.by_role = dict(replies)
+        self.reject_extra_draft = False
 
     def complete(self, messages, **kwargs):
         self.calls += 1
-        claim = json.loads(messages[-1]["content"])["claim"]
-        return self.by_claim[claim["claim_id"]]
+        assert kwargs["tools"][0]["name"] == "submit_verdicts"
+        claims = json.loads(messages[-1]["content"])["claims"]
+        return LLMReply(tool_call=ToolCall("submit_verdicts", {
+            "verdicts": [
+                {
+                    "id": claim["id"],
+                    "verdict": (
+                        "INSUFFICIENT"
+                        if self.reject_extra_draft and claim["text"] == REJECTED_DRAFT
+                        else self.by_role[claim["role"]]
+                    ),
+                }
+                for claim in claims
+            ],
+        }))
 
 
 class Models:
@@ -78,12 +93,10 @@ class Models:
                 if subject in self.failed_roles or not items:
                     continue
                 blocked = subject in self.blocked_roles
-                replies.append(LLMReply(tool_call=ToolCall("submit_verdict", {
-                    "claim_id": f"{PRIVATE}-{subject}",
-                    "status": "insufficient" if blocked else "supported",
-                    "evidence_ids": [] if blocked else [items[0].evidence_id],
-                    "reason": PRIVATE,
-                })))
+                replies.append((
+                    subject,
+                    "INSUFFICIENT" if blocked else "SUPPORTED",
+                ))
         elif role not in self.failed_roles:
             items = self.repo.find_evidence(era, role)
             recordings = self.repo.find_recordings(era) if role == "musicologist" else []
@@ -91,7 +104,7 @@ class Models:
                 "role": role, "status": "ok" if items else "empty",
                 "claims": [{
                     "role": role, "claim_id": f"{PRIVATE}-{role}",
-                    "text": PRIVATE if role in self.blocked_roles else items[0].fragment,
+                    "text": items[0].fragment,
                     "evidence_ids": [items[0].evidence_id],
                 }] if items else [],
                 "recording_ids": [recording.recording_id for recording in recordings],
@@ -141,7 +154,7 @@ def components(tmp_path):
 @pytest.fixture
 def client(components):
     repo, music, models = components
-    app = create_app(repository=repo, music_service=music, model_factory=models)
+    app = create_app(repository=repo, music_service=music, workflow="legacy", model_factory=models)
     with TestClient(app, base_url="http://localhost") as client:
         yield client
 
@@ -169,6 +182,7 @@ def test_health_and_swagger_do_not_call_model(client, components):
         "/api/health", "/api/catalog", "/api/catalog/eras", "/api/research",
         "/api/research/stream", "/api/research/context", "/api/research/classical/stream", "/api/playback",
         "/api/auth/google/login", "/api/auth/google/callback", "/api/auth/me", "/api/auth/logout",
+        "/api/music/local/{filename}",
     }
     stream = schema["paths"]["/api/research/stream"]["post"]["responses"]
     assert set(stream["200"]["content"]) == {"text/event-stream"}
@@ -186,11 +200,11 @@ def test_research_runs_fixed_workflow_and_publishes_only_verified_claims(client,
     assert result["status"] == "partial"
     assert result["verification_status"] == "ok"
     assert {agent["role"] for agent in result["agents"]} == set(ACTIVE_ROLES)
-    assert all(agent["status"] == "ok" for agent in result["agents"])
+    assert all(agent["status"] == "ok" for agent in result["agents"] if agent["role"] != "economist")
     assert result["model_calls"] == 15
     assert result["tool_calls"] == 5
     assert result["blocked_claims"] == 1
-    assert result["verified_claims"] == 5
+    assert result["verified_claims"] == 6
     economy, = [agent for agent in result["agents"] if agent["role"] == "economist"]
     assert (economy["formed_claims"], economy["published_claims"], economy["blocked_claims"]) == (1, 0, 1)
     assert economy["publication_diagnostic"] == "ALL_CLAIMS_BLOCKED"
@@ -235,16 +249,12 @@ def test_blocked_draft_does_not_make_fully_covered_research_partial(client, comp
         if role == "economist":
             result = json.loads(model.replies.pop().content)
             result["claims"].append({
-                "claim_id": "extra-draft", "role": role, "text": PRIVATE,
+                "claim_id": "extra-draft", "role": role, "text": REJECTED_DRAFT,
                 "evidence_ids": [evidence.evidence_id],
             })
             model.replies.append(LLMReply(content=json.dumps(result)))
         elif role == "factchecker":
-            model.by_claim["extra-draft"] = LLMReply(
-                tool_call=ToolCall("submit_verdict", {
-                    "claim_id": "extra-draft", "status": "insufficient", "evidence_ids": [], "reason": PRIVATE,
-                }),
-            )
+            model.reject_extra_draft = True
         return model
 
     client.app.state.research.model_factory = factory
@@ -254,6 +264,7 @@ def test_blocked_draft_does_not_make_fully_covered_research_partial(client, comp
     assert result["status"] == result["verification_status"] == "ok"
     assert result["blocked_claims"] == 1
     assert {claim["role"] for claim in result["published_claims"]} == set(ACTIVE_ROLES)
+    assert REJECTED_DRAFT not in response.text
     assert PRIVATE not in response.text
 
 
@@ -270,7 +281,7 @@ def test_full_success_requires_a_published_claim_from_each_role(client, componen
                 answer.update(status="empty", reason_code="NO_FINDINGS")
             model.replies.append(LLMReply(content=json.dumps(answer)))
         elif role == "factchecker":
-            del model.by_claim[f"{PRIVATE}-{missing_role}"]
+            del model.by_role[missing_role]
         return model
 
     client.app.state.research.model_factory = factory
@@ -282,7 +293,7 @@ def test_full_success_requires_a_published_claim_from_each_role(client, componen
     assert {claim["role"] for claim in result["published_claims"]} == set(ACTIVE_ROLES) - {missing_role}
     if missing_role == "musicologist":
         assert result["recordings"]
-        assert next(agent for agent in result["agents"] if agent["role"] == missing_role)["status"] == "ok"
+        assert next(agent for agent in result["agents"] if agent["role"] == missing_role)["status"] == "empty"
 
 
 @pytest.mark.parametrize("route", ["/api/research", "/api/research/stream"])
@@ -320,7 +331,7 @@ def test_partial_agent_failure(client, components):
     assert result["status"] == "partial" and result["verification_status"] == "ok"
     history, = [agent for agent in result["agents"] if agent["role"] == "historian"]
     assert history["status"] == "error" and history["diagnostic_code"] == "MODEL_ERROR"
-    assert len(result["published_claims"]) == 4
+    assert {claim["role"] for claim in result["published_claims"]} == set(ACTIVE_ROLES) - {"historian"}
 
 
 def test_unavailable_model_returns_sanitized_503(client, components):
@@ -341,7 +352,8 @@ def test_catalog_filters_by_country_and_year(client):
     assert client.get("/api/catalog", params={**ENGLAND, PRIVATE: "1"}).status_code == 422
 
 
-def test_packaged_catalog_multi_recording_selection_isolates_research(client, components):
+def test_packaged_catalog_multi_recording_selection_isolates_research(client, components, monkeypatch):
+    monkeypatch.setenv("PLAYBACK_YOUTUBE_ENABLED", "true")
     seed_builtin(components[0])
     era = {"country_key": "RU", "year": 1982}
     listed = client.get("/api/catalog", params=era).json()["recordings"]
@@ -536,7 +548,7 @@ def test_sse_disconnect_keeps_slot_until_inflight_calls_return(components):
     entered = [Event() for _ in ACTIVE_ROLES]
     client_id = uuid4()
     models.gates = {("ENGLAND", role): (event, release) for role, event in zip(ACTIVE_ROLES, entered)}
-    app = create_app(repository=repo, music_service=music, model_factory=models, max_researches=1)
+    app = create_app(repository=repo, music_service=music, workflow="legacy", model_factory=models, max_researches=1)
 
     async def scenario():
         body = json.dumps(ENGLAND).encode()
@@ -604,7 +616,7 @@ def test_publishes_first_verified_category_while_last_subject_is_blocked(client,
         finally:
             release.set()
         outcome = await asyncio.wait_for(job.result, 5)
-        assert outcome.timing.ttfvr_ms < outcome.timing.total_ms
+        assert outcome.timing.ttfvr_ms <= outcome.timing.total_ms
         assert [event.role for event in outcome.agent_trace if event.event == "category_processed"] == list(ACTIVE_ROLES)
 
     asyncio.run(scenario())

@@ -1,5 +1,6 @@
+import type { ReactNode } from 'react'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ArrowRightLeft, ExternalLink, Headphones, LoaderCircle, Music2, RefreshCw } from 'lucide-react'
+import { ArrowRightLeft, Check, ChevronDown, ExternalLink, Headphones, LoaderCircle, RefreshCw } from 'lucide-react'
 import type { Candidate, Era, Provider, Recording } from './api'
 import { errorText, getPlayback } from './api'
 
@@ -11,7 +12,7 @@ const providerName: Record<Provider, string> = {
   rutube: 'RUTUBE',
   youtube: 'YouTube',
 }
-const playbackOrder: Provider[] = ['yandex', 'zvuk', 'local', 'bandcamp', 'rutube', 'youtube']
+const playbackOrder: Provider[] = ['zvuk', 'yandex', 'local', 'bandcamp', 'rutube', 'youtube']
 const playbackProgressSeconds = 0.75
 type PlaybackFailure = 'player_error' | 'not_ready' | `youtube_${number}`
 const youtubeErrors: Record<string, string> = {
@@ -242,13 +243,143 @@ export function MediaState({ text, loading = false, children }: {
   </div>
 }
 
-export function EraMedia({ era, recordings, selected, onSelect, catalogError, retryCatalog }: {
+
+function RecordingDropdown({ recordings, selected, unavailable, onSelect }: {
+  recordings: Recording[]
+  selected: Recording
+  unavailable: Set<string>
+  onSelect: (id: string) => void
+}) {
+  const [open, setOpen] = useState(false)
+  const [active, setActive] = useState(0)
+  const container = useRef<HTMLDivElement>(null)
+  const trigger = useRef<HTMLButtonElement>(null)
+
+  const selectedIndex = recordings.findIndex(
+    item => item.recording_id === selected.recording_id
+  )
+
+  const label = (item: Recording) =>
+    `${item.artist} — ${item.title}`
+
+  function choose(index: number) {
+    const item = recordings[index]
+    if (!item) return
+    onSelect(item.recording_id)
+    setOpen(false)
+    trigger.current?.focus()
+  }
+
+  useEffect(() => {
+    if (!open) return
+
+    function outside(event: PointerEvent) {
+      if (!container.current?.contains(event.target as Node)) {
+        setOpen(false)
+      }
+    }
+
+    document.addEventListener('pointerdown', outside)
+    return () => document.removeEventListener('pointerdown', outside)
+  }, [open])
+
+  useEffect(() => {
+    setOpen(false)
+  }, [selected.recording_id])
+
+  return <div
+    className="recording-dropdown"
+    ref={container}
+    onBlur={event => {
+      if (!event.currentTarget.contains(event.relatedTarget)) {
+        setOpen(false)
+      }
+    }}
+  >
+    <button
+      ref={trigger}
+      id="recording-select"
+      type="button"
+      role="combobox"
+      aria-label="Композиция"
+      aria-haspopup="listbox"
+      aria-expanded={open}
+      aria-controls="recording-options"
+      aria-activedescendant={open ? `recording-option-${active}` : undefined}
+      className={'recording-trigger' + (open ? ' open' : '')}
+      onClick={() => {
+        setActive(Math.max(0, selectedIndex))
+        setOpen(value => !value)
+      }}
+      onKeyDown={event => {
+        if (event.key === 'Escape') {
+          setOpen(false)
+        } else if (event.key === 'Tab') {
+          setOpen(false)
+        } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+          event.preventDefault()
+          if (!open) {
+            setActive(Math.max(0, selectedIndex))
+            setOpen(true)
+          } else {
+            const direction = event.key === 'ArrowDown' ? 1 : -1
+            setActive(index =>
+              (index + direction + recordings.length) % recordings.length
+            )
+          }
+        } else if (open && (event.key === 'Enter' || event.key === ' ')) {
+          event.preventDefault()
+          choose(active)
+        } else if (open && event.key === 'Home') {
+          event.preventDefault()
+          setActive(0)
+        } else if (open && event.key === 'End') {
+          event.preventDefault()
+          setActive(recordings.length - 1)
+        }
+      }}
+    >
+      <span>{label(selected)}</span>
+      <ChevronDown size={16} />
+    </button>
+
+    {open && <div
+      id="recording-options"
+      role="listbox"
+      aria-label="Композиции"
+      className="recording-options"
+    >
+      {recordings.map((item, index) => {
+        const current = item.recording_id === selected.recording_id
+        return <div
+          key={item.recording_id}
+          id={`recording-option-${index}`}
+          role="option"
+          aria-selected={current}
+          className={'recording-option' +
+            (current ? ' selected' : '') +
+            (active === index ? ' highlighted' : '')}
+          onMouseEnter={() => setActive(index)}
+          onMouseDown={event => event.preventDefault()}
+          onClick={() => choose(index)}
+        >
+          <span>{label(item)}</span>
+          {current && <Check size={15} />}
+        </div>
+      })}
+    </div>}
+  </div>
+}
+
+export function EraMedia({ era, recordings, selected, onSelect, catalogError, retryCatalog, favoriteAction, favoriteError }: {
   era: Era
   recordings: Recording[] | null
   selected?: Recording
   onSelect: (id: string) => void
   catalogError: string
   retryCatalog: () => void
+  favoriteAction?: ReactNode
+  favoriteError?: string
 }) {
   const [unavailable, setUnavailable] = useState<Set<string>>(() => new Set())
   const markUnavailable = useCallback((id: string) => {
@@ -275,23 +406,29 @@ export function EraMedia({ era, recordings, selected, onSelect, catalogError, re
       <div className="recording-select">
         {recordings.length > 1 && <>
           <label htmlFor="recording-select">Композиция</label>
-          <select id="recording-select" value={selected.recording_id} onChange={event => onSelect(event.target.value)}>
-            {recordings.map(recording => <option key={recording.recording_id} value={recording.recording_id}>
-              {recording.artist} — {recording.title}{unavailable.has(recording.recording_id) && ' · Источник недоступен'}
-            </option>)}
-          </select>
+          <RecordingDropdown
+            recordings={recordings}
+            selected={selected}
+            unavailable={unavailable}
+            onSelect={onSelect}
+          />
         </>}
         <span aria-live="polite">{position + 1} из {recordings.length}</span>
       </div>
       <Playback key={selected.recording_id} era={era} recording={selected}
-        onExhausted={markUnavailable} onSourceFound={clearUnavailable} />
+        onExhausted={markUnavailable}
+        onSourceFound={clearUnavailable}
+        favoriteAction={favoriteAction}
+        favoriteError={favoriteError} />
     </section>
   )
 }
 
-function Playback({ era, recording, onExhausted, onSourceFound }: {
-  era: Era; recording: Recording; onExhausted: (id: string) => void
+export function Playback({ era, recording, onExhausted, onSourceFound, favoriteAction, favoriteError }: {
+  era: Era; recording: Pick<Recording, 'recording_id' | 'title'>; onExhausted: (id: string) => void
   onSourceFound: (id: string) => void
+  favoriteAction?: ReactNode
+  favoriteError?: string
 }) {
   const [excluded, setExcluded] = useState<Provider[]>([])
   const [attempt, setAttempt] = useState(0)
@@ -406,32 +543,49 @@ function Playback({ era, recording, onExhausted, onSourceFound }: {
           </button>
         </div>}
       </MediaState>}
-    <div className="media-meta">
-      <Music2 size={16} aria-hidden="true" />
-      <div className="media-track"><strong>{recording.title}</strong><span>{recording.artist}</span></div>
-      {candidate && <div className="media-controls">
-        {candidate.provider === 'local'
-          ? <span>{providerName[candidate.provider]}</span>
-          : <a href={candidate.source_url} target="_blank" rel="noopener">{providerName[candidate.provider]} <ExternalLink size={12} /></a>}
-        <button className="icon-button"
-          aria-label="Перезагрузить плеер"
-          title="Перезагрузить плеер"
-          onClick={() => {
-            automaticRetries.current.delete(candidate.embed_url)
-            reloadPlayer()
-          }}
-          type="button"><RefreshCw size={16} /></button>
-        <button className="icon-button" aria-label="Следующий источник" title="Следующий источник"
-          onClick={() => skip()} type="button"><ArrowRightLeft size={16} /></button>
-      </div>}
-    </div>
+    {(candidate || favoriteAction) && <div className="media-action-buttons">
+      {candidate && <>
+      {candidate.provider !== 'local' && (
+        <a
+          className="outline-button media-action-button"
+          href={candidate.source_url}
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          <ExternalLink size={14} />
+          Открыть источник
+        </a>
+      )}
+      <button
+        className="outline-button media-action-button"
+        type="button"
+        onClick={() => {
+          automaticRetries.current.delete(candidate.embed_url)
+          reloadPlayer()
+        }}
+      >
+        <RefreshCw size={14} />
+        Перезагрузить
+      </button>
+      <button
+        className="outline-button media-action-button"
+        type="button"
+        onClick={() => skip()}
+      >
+        <ArrowRightLeft size={14} />
+        Сменить плеер
+      </button>
+      </>}
+      {favoriteAction}
+    </div>}
+    {favoriteError && <p className="favorite-error" role="alert">{favoriteError}</p>}
     <p className="network-note" aria-live="polite">
-      {candidate && (startedSource === candidate.embed_url ? 'Запуск в этом плеере подтверждён.'
+      {candidate && (startedSource === candidate.embed_url ? ''
         : candidate.verification === 'playback_verified' ? 'Запуск проверен ранее.'
-        : candidate.verification === 'embed_confirmed' ? 'Встраивание проверено. Запуск ещё не подтверждён.'
-        : 'Источник найден. Запуск ещё не подтверждён.')} {failedSource || (candidate?.provider === 'local'
+        : candidate.verification === 'embed_confirmed' ? 'Встраивание проверено.'
+        : '')} {failedSource || (candidate?.provider === 'local'
           ? 'Воспроизведение из локальной библиотеки.'
-          : 'Без подписки воспроизведение может ограничиваться 30 секундами.')}
+          : 'Без подписки воспроизведение может быть ограничено 30 секундами.')}
     </p>
   </>
 }

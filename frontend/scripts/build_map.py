@@ -45,7 +45,7 @@ def svg_path(geometry):
 
 def main(source, output):
     neutral = []
-    regions = {key: [] for key in ("US", "ENGLAND", "RU", "USSR")}
+    regions = {key: [] for key in ("US", "ENGLAND", "RU", "USSR", "CRIMEA")}
     for feature in json.loads(source.read_text(encoding="utf-8"))["features"]:
         properties = feature["properties"]
         subunit = properties["SU_A3"]
@@ -55,7 +55,9 @@ def main(source, output):
         geometry = make_valid(shape(feature["geometry"]))
         if country in REPUBLICS:
             regions["USSR"].append(geometry)
-        if country == "USA":
+        if subunit == "RUC":
+            regions["CRIMEA"].append(geometry)
+        elif country == "USA":
             regions["US"].append(geometry)
         elif subunit == "ENG":
             regions["ENGLAND"].append(geometry)

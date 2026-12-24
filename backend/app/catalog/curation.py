@@ -52,7 +52,7 @@ class CandidateQuery(EraRequest):
 
 
 def all_eras():
-    return [EraRequest(country_key=country, year=year) for country in COUNTRIES for year in range(1960, 2021)]
+    return [EraRequest(country_key=country, year=year) for country in COUNTRIES for year in range(1980, 2021)]
 
 
 def identity(artist, title):
@@ -135,7 +135,23 @@ def seed_builtin(repository):
     fingerprint = sha256(legacy + snapshot).hexdigest()
     if repository.has_snapshot(fingerprint):
         return
-    accepted, rejected, needs_review = review_rows(json.loads(snapshot), repository)
+    accepted, rejected, needs_review = review_rows(json.loads(snapshot), None)
+
+    existing = {}
+    for era in repository.list_recorded_eras():
+        for record in repository.find_recordings(era):
+            existing[record.recording_id] = record
+
+    for item in accepted:
+        record = existing.get(item.recording_id)
+        if record is not None and (
+            identity(record.artist, record.title)
+            != identity(item.artist, item.title)
+            or record.country_key != item.country_key
+        ):
+            raise ValueError(
+                f"Packaged recording identity conflict: {item.recording_id}"
+            )
     if rejected or needs_review:
         raise ValueError("The packaged catalog contains invalid, duplicate or unreviewed entries")
     seed_catalog(repository, [entry for entry in SEED_DATA if entry[0] not in HELD], refresh_playback=True)
@@ -179,16 +195,16 @@ def catalog_stats(repository):
         "validated": sum(by_era.values()), "held": HELD, "playback": dict(playback_status),
         "playback_sources": dict(playback_sources),
         "verified_playback_by_decade": {
-            country: {decade: counts[decade] for decade in range(1960, 2021, 10)}
+            country: {decade: counts[decade] for decade in range(1980, 2021, 10)}
             for country, counts in verified_by_decade.items()
         },
-        "filled_eras": len(by_era), "total_eras": 183,
+        "filled_eras": len(by_era), "total_eras": 123,
         "by_count": {str(count): coverage[count] for count in range(1, 6)},
         "by_country": {
             country: {
                 "filled": sum(key == country for key, _ in by_era),
                 "recordings": sum(count for (key, _), count in by_era.items() if key == country),
-                "missing": [year for year in range(1960, 2021) if (country, year) not in by_era],
+                "missing": [year for year in range(1980, 2021) if (country, year) not in by_era],
             } for country in COUNTRIES
         },
     }
@@ -255,8 +271,8 @@ def main():
         except DiscoveryPaused as error:
             result = {"paused": str(error)}
     elif args.command == "discover-batch":
-        if not 1 <= args.limit <= 183:
-            parser.error("--limit must be in 1..183")
+        if not 1 <= args.limit <= 123:
+            parser.error("--limit must be in 1..123")
         jobs = ([CandidateQuery.model_validate(row) for row in reviewed_data(args.candidates)]
                 if args.candidates else all_eras())
         jobs = [job for job in jobs if args.country is None or job.country_key == args.country]

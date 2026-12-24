@@ -1,10 +1,11 @@
 import { useRef, useState } from 'react'
+import type { ReactNode } from 'react'
 import { Award, LoaderCircle, Shuffle } from 'lucide-react'
 import type { Country, Era } from './api'
 import { countryName } from './labels'
 import geography from './geography.json'
 
-const years = Array.from({ length: 61 }, (_, index) => 1960 + index)
+const years = Array.from({ length: 41 }, (_, index) => 1980 + index)
 const countries: Country[] = ['US', 'ENGLAND', 'RU']
 const movementKeys = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End', 'PageUp', 'PageDown'])
 
@@ -15,14 +16,16 @@ type Props = {
   randomBusy: boolean
   randomError: string
   onClassics: () => void
+  media?: ReactNode
 }
 
-export function Map({ era, onChoose, onRandom, randomBusy, randomError, onClassics }: Props) {
+export function Map({ era, onChoose, onRandom, randomBusy, randomError, onClassics, media }: Props) {
   const [preview, setPreview] = useState<number | null>(null)
   const choosing = useRef(false)
   const year = preview ?? era.year
   const historical = year <= 1991
   const transition = year === 1991
+  const crimeaControlled = year >= 2014
   const active = (country: Country) => country === era.country_key ? 'selected' : 'available'
   const selectCountry = (country_key: Country) => {
     choosing.current = false
@@ -41,11 +44,11 @@ export function Map({ era, onChoose, onRandom, randomBusy, randomError, onClassi
   }
 
   return (
-    <section className="panel map-panel" aria-labelledby="era-title">
+    <section className={`panel map-panel${media ? " map-with-media" : ""}`} aria-labelledby="era-title">
       <header className="map-header">
         <div>
           <p className="eyebrow">Музыкальная карта</p>
-          <h1 id="era-title">{countryName(era.country_key, year)} <span>•</span> {year}</h1>
+          <h2 id="era-title">{countryName(era.country_key, year)} <span>•</span> {year}</h2>
           <p className="map-subtitle">Музыка, культура и контекст эпохи</p>
         </div>
         <div className="map-actions">
@@ -58,7 +61,7 @@ export function Map({ era, onChoose, onRandom, randomBusy, randomError, onClassi
       {randomError && <p className="inline-error" role="alert">{randomError}</p>}
       <div className="map-canvas">
         <div className="world">
-          <svg viewBox="0 0 1000 510" aria-hidden="true">
+          <svg viewBox="0 0 1000 430" aria-hidden="true">
             <defs>
               <linearGradient id="country-light" x1="25%" x2="75%" y1="100%" y2="0%">
                 <stop stopColor="#92d7a4" /><stop offset="1" stopColor="#54bd83" />
@@ -66,6 +69,10 @@ export function Map({ era, onChoose, onRandom, randomBusy, randomError, onClassi
               <linearGradient id="country-strong" x1="20%" x2="80%" y1="100%" y2="0%">
                 <stop stopColor="#75cc91" /><stop offset="1" stopColor="#1f9c73" />
               </linearGradient>
+              <pattern id="crimea-disputed" width="3" height="3"
+                patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+                <path d="M0 0 V3" stroke="#365d4d" strokeWidth="0.7" />
+              </pattern>
             </defs>
             <g fillRule="evenodd">
               {geography.neutral.map((country, index) => (
@@ -76,11 +83,23 @@ export function Map({ era, onChoose, onRandom, randomBusy, randomError, onClassi
               <path className={`country ${transition ? 'transition' : active('RU')}`}
                 d={historical ? geography.regions.USSR : geography.regions.RU} onClick={() => selectCountry('RU')} />
               {transition && <path className={`country ${active('RU')}`} d={geography.regions.RU} onClick={() => selectCountry('RU')} />}
+              {!historical && <path
+                data-testid="crimea-region"
+                data-control={crimeaControlled ? 'RU' : 'UA'}
+                className={crimeaControlled ? `country ${active('RU')}` : 'neutral'}
+                d={geography.regions.CRIMEA}
+                onClick={crimeaControlled ? () => selectCountry('RU') : undefined}
+              />}
+              {crimeaControlled && <path
+                d={geography.regions.CRIMEA}
+                fill="url(#crimea-disputed)"
+                pointerEvents="none"
+              />}
             </g>
           </svg>
           {countries.map(country => (
             <button type="button" key={country} className={`map-pin ${active(country)}`}
-              style={{ left: `${geography.markers[country][0] / 10}%`, top: `${geography.markers[country][1] / 5.1}%` }}
+              style={{ left: `${geography.markers[country][0] / 10}%`, top: `${geography.markers[country][1] / 4.3}%` }}
               aria-pressed={country === era.country_key} onClick={() => selectCountry(country)}>
               <span className="pin-dot" /><span className="pin-label">{countryName(country, year)}</span>
             </button>
@@ -90,7 +109,6 @@ export function Map({ era, onChoose, onRandom, randomBusy, randomError, onClassi
           {transition && <div className="transition-label">
             <span><i />СССР до распада</span><span><i />Россия после перехода</span>
           </div>}
-          <a href="https://www.naturalearthdata.com/about/terms-of-use/" target="_blank" rel="noreferrer">Геоданные Natural Earth · public domain</a>
         </div>
       </div>
       <div className="timeline">
@@ -102,10 +120,10 @@ export function Map({ era, onChoose, onRandom, randomBusy, randomError, onClassi
               </span>
             ))}
           </div>
-          <div className="year-pin" aria-hidden="true" style={{ left: `${((year - 1960) / 60) * 100}%` }}>
+          <div className="year-pin" aria-hidden="true" style={{ left: `${((year - 1980) / 40) * 100}%` }}>
             <span>{year}</span>
           </div>
-          <input type="range" min="1960" max="2020" step="1" value={year} aria-label="Год эпохи"
+          <input type="range" min="1980" max="2020" step="1" value={year} aria-label="Год эпохи"
             onPointerDown={event => {
               choosing.current = true
               event.currentTarget.setPointerCapture?.(event.pointerId)
@@ -122,6 +140,7 @@ export function Map({ era, onChoose, onRandom, randomBusy, randomError, onClassi
             }} />
         </div>
       </div>
+      {media && <div className="map-media">{media}</div>}
     </section>
   )
 }

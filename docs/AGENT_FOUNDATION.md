@@ -75,7 +75,7 @@ flowchart TD
 
 19.12.2026 · 351 passed in 23.99s, pip check без конфликтов. Один Live-запуск GigaChat-2 на ENGLAND 1975 занял 34,00 с. Все пять ветвей и проверка завершились с `ok`. 10 обращений к модели для исследования, 6 для проверки, 5 поисков. Проверено и опубликовано 6 из 6 тезисов. Отрицательные исходы Publication Gate проверены отдельно через FakeLLM.
 
-Из корня проекта командой `.\.venv\Scripts\python.exe -m backend.live_research` можно повторить платный сетевой прогон во временной SQLite. Для обновления локального каталога используйте `.\.venv\Scripts\python.exe -m backend.app.catalog.seed`.
+Архивный скрипт `backend.live_research` описывает прежний прогон. Для актуального Direct LLM см. [Evaluation рассказов](LLM-EVALUATION.md). Для обновления локального каталога используйте `.\.venv\Scripts\python.exe -m backend.app.catalog.seed`.
 
 ## Архив результатов до TASK-007.7 · Две ветви
 
