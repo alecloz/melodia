@@ -1,0 +1,48 @@
+
+name: melodia
+
+services:
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+
+    image: melodia-backend:local
+
+    env_file:
+      - .env
+
+    environment:
+      MELODIA_ENV: development
+      MELODIA_PUBLIC_ORIGIN: http://127.0.0.1:5173
+      MELODIA_AUTH_DB: /app/data/auth.db
+      GIGACHAT_CA_BUNDLE_FILE: /app/certs/gigachat-ca.pem
+
+    volumes:
+      - melodia-data:/app/data
+      - ./data/music:/app/data/music:ro
+      - ./certs/gigachat-ca.pem:/app/certs/gigachat-ca.pem:ro
+
+    expose:
+      - "8000"
+
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+
+    image: melodia-frontend:local
+
+    ports:
+      - "127.0.0.1:5173:80"
+
+    depends_on:
+      backend:
+        condition: service_healthy
+
+    restart: unless-stopped
+
+volumes:
+  melodia-data:

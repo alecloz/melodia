@@ -1,0 +1,39 @@
+
+# Deny everything by default
+**
+
+# Backend build files
+!Dockerfile
+!requirements.txt
+!backend/
+!backend/**
+
+# Python caches
+**/__pycache__/
+**/*.pyc
+**/*.pyo
+**/.pytest_cache/
+
+# Secrets
+**/.env
+**/.env.*
+**/*.env
+**/*.pem
+**/*.key
+**/*.p12
+**/*.pfx
+**/*.secret
+**/secrets/
+**/credentials*.json
+**/client_secret*.json
+**/service-account*.json
+**/token.json
+**/tokens.json
+
+# Runtime databases and backups
+**/*.db
+**/*.db-*
+**/*.sqlite
+**/*.sqlite3
+**/*.bak
+**/*.log
