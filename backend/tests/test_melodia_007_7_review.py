@@ -77,7 +77,8 @@ def test_cli_requires_target_recording(monkeypatch, capsys, with_song):
     """Один и тот же сценарий с треком и без него должен дать разные коды."""
     model = ScenarioModel(with_song=with_song)
     monkeypatch.setattr(live_research, "GigaChatLLM", lambda: model)
-    exit_code = live_research.main()
+    monkeypatch.setattr(live_research, "seed_catalog", seed_full_era)
+    exit_code = live_research.main(request=ERA, target_recording_id=RECORDING_ID)
     report = json.loads(capsys.readouterr().out)
     assert set(report["roles"]) == set(FACTS)
     assert report["roles"]["musicologist"]["recording_ids"] == (

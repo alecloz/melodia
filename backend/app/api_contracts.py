@@ -3,7 +3,7 @@ from uuid import UUID
 
 from pydantic import Field, HttpUrl, StringConstraints, field_validator
 
-from backend.app.agents.contracts import AgentContract, Country, EraRequest, MusicCategory, MusicEntity, Role, Year
+from backend.app.agents.contracts import AgentContract, Country, EraRequest, EraYear, MusicCategory, MusicEntity, Role
 from backend.app.catalog.repository import CatalogRecording, CatalogSource, PlaybackVerification
 
 
@@ -29,7 +29,7 @@ CacheState = Literal["hit", "partial", "miss", "not_requested"]
 
 class CatalogQuery(AgentContract):
     country_key: Country
-    year: Year
+    year: EraYear
 
     @field_validator("year", mode="before")
     @classmethod

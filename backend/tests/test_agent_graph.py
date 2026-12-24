@@ -1,4 +1,3 @@
-
 import pytest
 
 from backend.app.agents.context import ContextBuilder
@@ -7,18 +6,15 @@ from backend.app.agents.contracts import (
     Claim,
     RoleResult,
 )
-
 from backend.app.agents.graph import (
     ResearchOrchestrator,
     merge_executions,
 )
-
 from backend.app.agents.llm import (
     FakeLLM,
     LLMReply,
     ToolCall,
 )
-
 from backend.app.agents.tools import ROLE_TOOLS
 from backend.app.catalog.repository import CatalogRepository
 from backend.app.catalog.seed import seed_catalog
@@ -30,7 +26,39 @@ def builder(tmp_path):
         str(tmp_path / "catalog.db")
     )
 
-    seed_catalog(repository)
+    seed_catalog(
+        repository,
+        entries=[
+            (
+                "test-england-1984",
+                "ENGLAND",
+                1984,
+                "Synthetic artist",
+                "Synthetic song",
+                [
+                    (
+                        "musicologist",
+                        "Synthetic source 1",
+                        "https://example.org/music/1",
+                        "Synthetic recording evidence for the selected song.",
+                    ),
+                    (
+                        "musicologist",
+                        "Synthetic source 2",
+                        "https://example.org/music/2",
+                        "Synthetic composition evidence for the selected song.",
+                    ),
+                    (
+                        "historian",
+                        "Synthetic history",
+                        "https://example.org/history/1",
+                        "Synthetic historical evidence.",
+                    ),
+                ],
+            ),
+        ],
+        approved={},
+    )
 
     return ContextBuilder(repository)
 
@@ -39,16 +67,16 @@ def builder(tmp_path):
 def era():
     return EraRequest(
         country_key="ENGLAND",
-        year=1975,
+        year=1984,
     )
 
 
 def make_replies(role):
 
     evidence_id = (
-        "queen-1975-E1"
+        "test-england-1984-E1"
         if role == "musicologist"
-        else "queen-1975-E3"
+        else "test-england-1984-E3"
     )
 
     result = RoleResult(
@@ -63,7 +91,7 @@ def make_replies(role):
             )
         ],
         recording_ids=(
-            ["queen-1975"]
+            ["test-england-1984"]
             if role == "musicologist"
             else []
         ),
@@ -75,7 +103,7 @@ def make_replies(role):
                 name=ROLE_TOOLS[role],
                 arguments={
                     "country_key": "ENGLAND",
-                    "year": 1975,
+                    "year": 1984,
                 },
             )
         ),
@@ -137,13 +165,14 @@ def test_partial_failure(builder, era):
 
     assert (
         result.executions["musicologist"].result.recording_ids
-        == ["queen-1975"]
+        == ["test-england-1984"]
     )
 
 
 def test_agents_finish_before_next_subject_starts(builder, era):
 
     from backend.app.agents.observability import RunControl
+
     trace = []
 
     orchestrator = ResearchOrchestrator(
@@ -154,11 +183,20 @@ def test_agents_finish_before_next_subject_starts(builder, era):
         ),
     )
 
-    result = orchestrator.run(era, control=RunControl(trace.append))
-    assert [(event["event"], event["role"]) for event in trace
-            if event["event"] in {"agent_started", "agent_finished"}] == [
-        ("agent_started", "musicologist"), ("agent_finished", "musicologist"),
-        ("agent_started", "historian"), ("agent_finished", "historian"),
+    result = orchestrator.run(
+        era,
+        control=RunControl(trace.append),
+    )
+
+    assert [
+        (event["event"], event["role"])
+        for event in trace
+        if event["event"] in {"agent_started", "agent_finished"}
+    ] == [
+        ("agent_started", "musicologist"),
+        ("agent_finished", "musicologist"),
+        ("agent_started", "historian"),
+        ("agent_finished", "historian"),
     ]
 
     assert result.status == "ok"
@@ -180,11 +218,11 @@ def test_roles_remain_isolated(builder, era):
     history = result.executions["historian"].result
 
     assert music.claims[0].evidence_ids == [
-        "queen-1975-E1"
+        "test-england-1984-E1"
     ]
 
     assert history.claims[0].evidence_ids == [
-        "queen-1975-E3"
+        "test-england-1984-E3"
     ]
 
     assert history.recording_ids == []

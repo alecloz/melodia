@@ -14,7 +14,34 @@ def repository(tmp_path):
         str(tmp_path / "catalog.db")
     )
 
-    seed_catalog(repo)
+    seed_catalog(
+        repo,
+        entries=[
+            (
+                "test-england-1984", "ENGLAND", 1984,
+                "Synthetic artist", "Synthetic song",
+                [
+                    ("musicologist", "Synthetic source 1", "https://example.org/music/1",
+                     "Synthetic recording evidence for the selected song."),
+                    ("musicologist", "Synthetic source 2", "https://example.org/music/2",
+                     "Synthetic composition evidence for the selected song."),
+                    ("historian", "Synthetic history", "https://example.org/history/1",
+                     "Synthetic private evidence: референдум."),
+                ],
+            ),
+            (
+                "test-us-1984", "US", 1984, "Other artist", "Other song",
+                [("musicologist", "Other country", "https://example.org/music/3",
+                  "Synthetic evidence from another country.")],
+            ),
+            (
+                "test-england-1985", "ENGLAND", 1985, "Other artist", "Other year song",
+                [("musicologist", "Other year", "https://example.org/music/4",
+                  "Synthetic evidence from another year.")],
+            ),
+        ],
+        approved={},
+    )
 
     return repo
 
@@ -23,7 +50,7 @@ def repository(tmp_path):
 def request_era():
     return EraRequest(
         country_key="ENGLAND",
-        year=1975,
+        year=1984,
     )
 
 
@@ -40,7 +67,7 @@ def test_musicologist_context(repository, request_era):
 
     assert (
         payload["recordings"][0]["title"]
-        == "Bohemian Rhapsody"
+        == "Synthetic song"
     )
 
 
@@ -69,9 +96,10 @@ def test_country_and_year_isolation(repository, request_era):
 
     payload = json.loads(snapshot.payload_json)
 
+    assert len(payload["evidence"]) == 2
     assert all(
         item["country_key"] == "ENGLAND"
-        and item["year"] == 1975
+        and item["year"] == 1984
         for item in payload["evidence"]
     )
 
@@ -79,7 +107,7 @@ def test_country_and_year_isolation(repository, request_era):
 def test_empty_context(repository):
     request = EraRequest(
         country_key="US",
-        year=1960,
+        year=1980,
     )
 
     snapshot = ContextBuilder(repository).build(
@@ -125,7 +153,7 @@ def test_recording_requires_selected_evidence(
     assert snapshot.selected_recording_ids == ()
 
     assert (
-        "queen-1975",
+        "test-england-1984",
         "missing_evidence",
     ) in snapshot.excluded
 

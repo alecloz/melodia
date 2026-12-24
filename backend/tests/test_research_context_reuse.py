@@ -20,7 +20,7 @@ from backend.app.catalog.repository import CatalogRecording, CatalogRepository, 
 from backend.app.main import create_app
 
 
-ERA = {"country_key": "ENGLAND", "year": 1975}
+ERA = {"country_key": "ENGLAND", "year": 1984}
 EPOCH_ROLES = set(ACTIVE_ROLES) - {"musicologist"}
 PRIVATE_DRAFT = "Публикация этого черновика не допущена."
 USAGE = ModelMetrics(prompt_tokens=20, completion_tokens=5)
@@ -63,7 +63,7 @@ def add_evidence(repo, key, role, scope, fragment):
 @pytest.fixture
 def workflow(tmp_path, request):
     repo = CatalogRepository(tmp_path / "reuse.db")
-    eras = getattr(request, "param", (("ENGLAND", 1975), ("ENGLAND", 1976), ("US", 1975)))
+    eras = getattr(request, "param", (("ENGLAND", 1984), ("ENGLAND", 1985), ("US", 1984)))
     for country, year in eras:
         scope = {"country_key": country, "year": year}
         prefix = f"{country}-{year}"
@@ -181,7 +181,7 @@ def test_three_recordings_use_seven_roles_and_reselect_without_llm(workflow):
     assert all(context["materials"] for context in cached_only["context_inspector"])
 
 
-@pytest.mark.parametrize("era", [{"country_key": "ENGLAND", "year": 1976}, {"country_key": "US", "year": 1975}])
+@pytest.mark.parametrize("era", [{"country_key": "ENGLAND", "year": 1985}, {"country_key": "US", "year": 1984}])
 def test_scope_and_browser_isolation(workflow, era):
     client, calls, _, app = workflow
     first, _ = stream(client, selection())

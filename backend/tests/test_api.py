@@ -24,7 +24,7 @@ from backend.app.music.providers.youtube import YouTubeProvider
 from backend.app.music.service import MusicService
 
 
-ENGLAND = {"country_key": "ENGLAND", "year": 1975}
+ENGLAND = {"country_key": "ENGLAND", "year": 1984}
 USA = {"country_key": "US", "year": 1982}
 PRIVATE = "PRIVATE_AUTH_HEADER_OR_DRAFT"
 REJECTED_DRAFT = "The annual inflation rate was 999 percent."
@@ -103,10 +103,12 @@ class Models:
             result = {
                 "role": role, "status": "ok" if items else "empty",
                 "claims": [{
-                    "role": role, "claim_id": f"{PRIVATE}-{role}",
-                    "text": items[0].fragment,
-                    "evidence_ids": [items[0].evidence_id],
-                }] if items else [],
+                    "role": role, "claim_id": f"{PRIVATE}-{role}-{index}",
+                    "text": item.fragment,
+                    "evidence_ids": [item.evidence_id],
+                } for index, item in enumerate(
+                    items[:3] if role == "musicologist" else items[:1]
+                )],
                 "recording_ids": [recording.recording_id for recording in recordings],
                 "reason_code": None if items else "NO_FINDINGS",
             }
@@ -128,9 +130,79 @@ class Models:
 
 
 @pytest.fixture
-def components(tmp_path):
+def components(tmp_path, monkeypatch):
     repo = CatalogRepository(str(tmp_path / "catalog.db"))
     seed_catalog(repo)
+
+    monkeypatch.setenv("GOOGLE_CLIENT_ID", "")
+    monkeypatch.setenv("GOOGLE_CLIENT_SECRET", "")
+    monkeypatch.setenv("MELODIA_ENV", "development")
+    monkeypatch.setenv("FACTCHECK_MODE", "strict")
+
+    for provider in ("YANDEX", "ZVUK", "LOCAL"):
+        monkeypatch.setenv(f"PLAYBACK_{provider}_ENABLED", "false")
+
+    for provider in ("BANDCAMP", "RUTUBE", "YOUTUBE"):
+        monkeypatch.setenv(f"PLAYBACK_{provider}_ENABLED", "true")
+
+    seed_catalog(
+        repo,
+        entries=[
+            (
+                "test-england-1984",
+                "ENGLAND",
+                1984,
+                "Synthetic artist",
+                "Synthetic song",
+                [
+                    (
+                        "musicologist",
+                        "Synthetic recording source",
+                        "https://example.org/music/1",
+                        "Synthetic song was released in 1984.",
+                    ),
+                    (
+                        "musicologist",
+                        "Synthetic composition source",
+                        "https://example.org/music/2",
+                        "Synthetic artist composed Synthetic song.",
+                    ),
+                    (
+                        "musicologist",
+                        "Synthetic performance source",
+                        "https://example.org/music/3",
+                        "Synthetic artist performed Synthetic song.",
+                    ),
+                    (
+                        "historian",
+                        "Synthetic history source",
+                        "https://example.org/history/1",
+                        "A synthetic historical exhibition opened in 1984.",
+                    ),
+                    (
+                        "cultural_expert",
+                        "Synthetic culture source",
+                        "https://example.org/culture/1",
+                        "A synthetic cultural festival took place in 1984.",
+                    ),
+                    (
+                        "economist",
+                        "Synthetic economy source",
+                        "https://example.org/economy/1",
+                        "A synthetic economic index increased by 2 percent.",
+                    ),
+                    (
+                        "political_scientist",
+                        "Synthetic politics source",
+                        "https://example.org/politics/1",
+                        "A synthetic administrative reform was announced in 1984.",
+                    ),
+                ],
+            ),
+        ],
+        approved={},
+    )
+
     bandcamp = BandcampProvider()
     bandcamp.search = Mock(wraps=bandcamp.search)
     rutube = RutubeProvider()
@@ -183,6 +255,8 @@ def test_health_and_swagger_do_not_call_model(client, components):
         "/api/research/stream", "/api/research/context", "/api/research/classical/stream", "/api/playback",
         "/api/auth/google/login", "/api/auth/google/callback", "/api/auth/me", "/api/auth/logout",
         "/api/music/local/{filename}",
+        "/api/favorites", "/api/favorites/{recording_id}",
+        "/api/research/cache",
     }
     stream = schema["paths"]["/api/research/stream"]["post"]["responses"]
     assert set(stream["200"]["content"]) == {"text/event-stream"}
@@ -196,7 +270,7 @@ def test_research_runs_fixed_workflow_and_publishes_only_verified_claims(client,
     response = client.post("/api/research", json=ENGLAND)
     assert response.status_code == 200
     result = response.json()
-    assert (result["country_key"], result["year"], result["mode"]) == ("ENGLAND", 1975, "fake")
+    assert (result["country_key"], result["year"], result["mode"]) == ("ENGLAND", 1984, "fake")
     assert result["status"] == "partial"
     assert result["verification_status"] == "ok"
     assert {agent["role"] for agent in result["agents"]} == set(ACTIVE_ROLES)
@@ -216,23 +290,23 @@ def test_research_runs_fixed_workflow_and_publishes_only_verified_claims(client,
     assert set(rejected["cited_evidence_ids"]).issubset(verification["selected_evidence_ids"])
     assert "text" not in rejected and "reason" not in rejected
     assert result["token_usage"] is None
-    assert [item["recording_id"] for item in result["recordings"]] == ["queen-1975"]
+    assert [item["recording_id"] for item in result["recordings"]] == ["test-england-1984"]
     assert {claim["role"] for claim in result["published_claims"]} == set(ACTIVE_ROLES) - {"economist"}
     for claim in result["published_claims"]:
         citation, = claim["sources"]
-        assert citation["evidence_id"].startswith("queen-1975-E")
+        assert citation["evidence_id"].startswith("test-england-1984-E")
         assert citation["source"]["url"].startswith("https://")
     assert [event["call_count"] for event in result["agent_trace"]
             if event["role"] == "factchecker" and event["event"] == "model_finished"] == [1, 2, 3, 4, 5]
     assert all(event["run_id"] == result["run_id"] for event in result["agent_trace"])
     music_context, = [item for item in result["context_inspector"] if item["role"] == "musicologist"]
-    assert music_context["selected_recording_ids"] == ["queen-1975"]
+    assert music_context["selected_recording_ids"] == ["test-england-1984"]
     assert music_context["selected_evidence_ids"] and music_context["size_bytes"] > 0
     assert music_context["excluded"] == []
     for context in result["context_inspector"]:
         assert [item["evidence_id"] for item in context["materials"]] == context["selected_evidence_ids"]
         for material in context["materials"]:
-            assert material["evidence_id"].startswith("queen-1975-E")
+            assert material["evidence_id"].startswith("test-england-1984-E")
             assert material["fragment"]
             assert material["source"]["url"].startswith("https://")
     assert PRIVATE not in response.text
@@ -298,10 +372,10 @@ def test_full_success_requires_a_published_claim_from_each_role(client, componen
 
 @pytest.mark.parametrize("route", ["/api/research", "/api/research/stream"])
 @pytest.mark.parametrize("body", [
-    {"country_key": "UK", "year": 1975},
+    {"country_key": "UK", "year": 1984},
     {**ENGLAND, "year": 1959},
     {**ENGLAND, "year": 2021},
-    {**ENGLAND, "year": "1975"},
+    {**ENGLAND, "year": "1984"},
     {**ENGLAND, "year": True},
     {**ENGLAND, PRIVATE: "custom model"},
 ])
@@ -314,7 +388,7 @@ def test_invalid_body_rejected_before_start(client, components, route, body):
     assert components[2].started == []
 
 
-@pytest.mark.parametrize("year", [1960, 2020])
+@pytest.mark.parametrize("year", [1980, 2020])
 def test_boundary_years_and_empty_era(client, year):
     response = client.post("/api/research", json={**ENGLAND, "year": year})
     assert response.status_code == 200
@@ -343,12 +417,12 @@ def test_unavailable_model_returns_sanitized_503(client, components):
 
 
 def test_catalog_filters_by_country_and_year(client):
-    for era, expected in [(ENGLAND, ["queen-1975"]), (USA, ["jackson-1982"]),
-                          ({**USA, "year": 1975}, []), ({**ENGLAND, "year": 1982}, [])]:
+    for era, expected in [(ENGLAND, ["test-england-1984"]), (USA, ["jackson-1982"]),
+                          ({**USA, "year": 1984}, []), ({**ENGLAND, "year": 1982}, [])]:
         response = client.get("/api/catalog", params=era)
         assert response.status_code == 200
         assert [item["recording_id"] for item in response.json()["recordings"]] == expected
-    assert client.get("/api/catalog", params={**ENGLAND, "year": "1975.0"}).status_code == 422
+    assert client.get("/api/catalog", params={**ENGLAND, "year": "1984.0"}).status_code == 422
     assert client.get("/api/catalog", params={**ENGLAND, PRIVATE: "1"}).status_code == 422
 
 
@@ -384,7 +458,7 @@ def test_packaged_catalog_multi_recording_selection_isolates_research(client, co
 def test_catalog_eras_lists_only_distinct_eras_with_recordings(client, components):
     repo = components[0]
     original, = repo.find_recordings(EraRequest(**ENGLAND))
-    repo.add_recording(original.model_copy(update={"recording_id": "another-queen-recording"}))
+    repo.add_recording(original.model_copy(update={"recording_id": "another-test-england-recording"}))
     response = client.get("/api/catalog/eras")
     assert response.status_code == 200
     assert response.json() == [
@@ -411,7 +485,7 @@ def test_playback_priority_exclusions_and_unknown_era(client, components):
     youtube.search.assert_not_called()
 
     # Start with a cold cache for an excluded provider on a different era.
-    england = {**ENGLAND, "recording_id": "queen-1975", "excluded_providers": ["bandcamp"]}
+    england = {**ENGLAND, "recording_id": "test-england-1984", "excluded_providers": ["bandcamp"]}
     result = client.post("/api/playback", json=england).json()
     source, = result["sources"]
     assert source["provider"] == "rutube" and source["media_type"] == "video"
@@ -424,7 +498,7 @@ def test_playback_priority_exclusions_and_unknown_era(client, components):
     }).json()
     assert result["sources"][0]["provider"] == "youtube"
     assert rutube.search.call_count == 1 and youtube.search.call_count == 1
-    response = client.post("/api/playback", json={**england, "year": 1976})
+    response = client.post("/api/playback", json={**england, "year": 1985})
     assert response.status_code == 404
     assert response.json()["error"]["code"] == "RECORDING_NOT_FOUND"
     result = client.post("/api/playback", json={
@@ -498,9 +572,10 @@ def test_internal_errors_are_sanitized(client, components, monkeypatch):
     def fail(*args, **kwargs):
         raise RuntimeError(PRIVATE)
 
-    monkeypatch.setattr(components[0], "find_recordings", fail)
-    response = client.get("/api/catalog", params=ENGLAND)
-    assert response.status_code == 500 and PRIVATE not in response.text
+    with monkeypatch.context() as patch:
+        patch.setattr(components[0], "find_recordings", fail)
+        response = client.get("/api/catalog", params=ENGLAND)
+        assert response.status_code == 500 and PRIVATE not in response.text
 
     # A worker failure happens after the stream opens.
     monkeypatch.setattr(client.app.state.research, "model_factory", fail)
@@ -534,7 +609,7 @@ def test_parallel_runs_are_isolated_and_both_endpoints_share_limit(client, compo
         us = us_request.result().json()
     assert england["run_id"] != us["run_id"]
     assert len(models.started) == 2
-    for result, recording in [(england, "queen-1975"), (us, "jackson-1982")]:
+    for result, recording in [(england, "test-england-1984"), (us, "jackson-1982")]:
         assert [item["recording_id"] for item in result["recordings"]] == [recording]
         assert all(event["run_id"] == result["run_id"] for event in result["agent_trace"])
         assert all(context["country_key"] == result["country_key"] for context in result["context_inspector"])
@@ -676,3 +751,32 @@ def test_cors_is_local_and_rebinding_host_is_denied(client):
     denied = client.options("/api/research", headers={**headers, "Origin": "https://external.example"})
     assert "access-control-allow-origin" not in denied.headers
     assert client.get("/api/health", headers={"Host": "external.example"}).status_code == 400
+
+
+@pytest.mark.parametrize(
+    "year,expected",
+    [
+        (1959, 422),
+        (1960, 422),
+        (1975, 422),
+        (1979, 422),
+        (1980, 200),
+        (1982, 200),
+        (1984, 200),
+        (2020, 200),
+        (2021, 422),
+        ("1984.0", 422),
+    ],
+)
+def test_catalog_year_validation_regression(client, components, year, expected):
+    """BUG-001: invalid catalog years must not produce HTTP 500."""
+    response = client.get(
+        "/api/catalog",
+        params={"country_key": "ENGLAND", "year": str(year)},
+    )
+    assert response.status_code == expected
+    if expected == 422:
+        assert response.json()["error"]["code"] == "INVALID_REQUEST"
+    else:
+        assert response.json()["year"] == int(year)
+    assert components[2].started == []

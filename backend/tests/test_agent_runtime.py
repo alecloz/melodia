@@ -6,14 +6,12 @@ from backend.app.agents.contracts import (
     Claim,
     RoleResult,
 )
-
 from backend.app.agents.llm import (
     FakeLLM,
     LLMReply,
     ModelCallError,
     ToolCall,
 )
-
 from backend.app.agents.runtime import AgentHarness
 from backend.app.agents.tools import ToolRegistry
 from backend.app.catalog.repository import CatalogRepository
@@ -26,13 +24,45 @@ def registry(tmp_path):
         str(tmp_path / "catalog.db")
     )
 
-    seed_catalog(repository)
+    seed_catalog(
+        repository,
+        entries=[
+            (
+                "test-england-1984",
+                "ENGLAND",
+                1984,
+                "Synthetic artist",
+                "Synthetic song",
+                [
+                    (
+                        "musicologist",
+                        "Synthetic source 1",
+                        "https://example.org/music/1",
+                        "Synthetic recording evidence for the selected song.",
+                    ),
+                    (
+                        "musicologist",
+                        "Synthetic source 2",
+                        "https://example.org/music/2",
+                        "Synthetic composition evidence for the selected song.",
+                    ),
+                    (
+                        "historian",
+                        "Synthetic history",
+                        "https://example.org/history/1",
+                        "Synthetic historical evidence.",
+                    ),
+                ],
+            ),
+        ],
+        approved={},
+    )
 
     return ToolRegistry(
         context_builder=ContextBuilder(repository),
         request=EraRequest(
             country_key="ENGLAND",
-            year=1975,
+            year=1984,
         ),
         role="musicologist",
     )
@@ -44,13 +74,13 @@ def tool_reply(name="search_catalog"):
             name=name,
             arguments={
                 "country_key": "ENGLAND",
-                "year": 1975,
+                "year": 1984,
             },
         )
     )
 
 
-def answer_reply(evidence_id="queen-1975-E1"):
+def answer_reply(evidence_id="test-england-1984-E1"):
     result = RoleResult(
         role="musicologist",
         status="ok",
@@ -62,7 +92,7 @@ def answer_reply(evidence_id="queen-1975-E1"):
                 evidence_ids=[evidence_id],
             )
         ],
-        recording_ids=["queen-1975"],
+        recording_ids=["test-england-1984"],
     )
 
     return LLMReply(
@@ -96,10 +126,18 @@ def test_unknown_evidence(registry):
 
 
 def test_untrusted_reference_is_not_guessed_or_sent_back_for_repair(registry):
-    llm = FakeLLM([tool_reply(), answer_reply("other-role"), answer_reply()])
+    llm = FakeLLM([
+        tool_reply(),
+        answer_reply("other-role"),
+        answer_reply(),
+    ])
+
     llm.supports_result_repair = True
+
     execution = AgentHarness(llm).run(registry)
-    assert execution.model_calls == 2 and execution.tool_calls == 1
+
+    assert execution.model_calls == 2
+    assert execution.tool_calls == 1
     assert execution.result.claims[0].evidence_ids == []
 
 
@@ -110,15 +148,29 @@ def test_transient_failure_has_one_retry_within_the_original_call_budget(registr
         def complete(self, *args, **kwargs):
             if self.failures < 1:
                 self.failures += 1
-                raise ModelCallError("MODEL_HTTP_503", retry_after=0)
+                raise ModelCallError(
+                    "MODEL_HTTP_503",
+                    retry_after=0,
+                )
+
             return super().complete(*args, **kwargs)
 
-    execution = AgentHarness(Transient([tool_reply(), answer_reply()]), max_model_calls=3).run(registry)
-    assert execution.model_calls == 3 and execution.result.status == "ok"
+    execution = AgentHarness(
+        Transient([tool_reply(), answer_reply()]),
+        max_model_calls=3,
+    ).run(registry)
+
+    assert execution.model_calls == 3
+    assert execution.result.status == "ok"
     assert execution.trace[2]["reason"] == "MODEL_HTTP_503"
 
-    execution = AgentHarness(Transient([]), max_model_calls=1).run(registry)
-    assert execution.model_calls == 1 and execution.result.reason_code == "MODEL_HTTP_503"
+    execution = AgentHarness(
+        Transient([]),
+        max_model_calls=1,
+    ).run(registry)
+
+    assert execution.model_calls == 1
+    assert execution.result.reason_code == "MODEL_HTTP_503"
 
 
 def test_response_without_tool(registry):

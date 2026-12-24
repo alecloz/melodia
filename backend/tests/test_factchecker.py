@@ -23,7 +23,7 @@ from backend.app.catalog.seed import seed_catalog
 def request_era():
     return EraRequest(
         country_key="ENGLAND",
-        year=1975,
+        year=1984,
     )
 
 
@@ -45,25 +45,25 @@ def repository(tmp_path):
         (
             "E1",
             "musicologist",
-            1975,
-            "The song was released in 1975.",
+            1984,
+            "The song was released in 1984.",
         ),
         (
             "E2",
             "musicologist",
-            1975,
+            1984,
             "The song topped the chart for nine weeks.",
         ),
         (
             "E3",
             "historian",
-            1975,
+            1984,
             "Historical material.",
         ),
         (
             "E4",
             "musicologist",
-            1976,
+            1985,
             "Material from another year.",
         ),
     ]:
@@ -86,7 +86,7 @@ def claim():
     return Claim(
         claim_id="C1",
         role="musicologist",
-        text="Композиция выпущена в 1975 году.",
+        text="Композиция выпущена в 1984 году.",
         evidence_ids=["E1"],
     )
 
@@ -101,15 +101,25 @@ def test_batch_keeps_citations_separate_and_counts_one_model_call(repository, re
     class BatchModel(FakeLLM):
         supports_verdict_batch = True
 
-    second = claim.model_copy(update={"claim_id": "C2", "evidence_ids": ["E2"], "text": "Композиция лидировала в чарте."})
+    second = claim.model_copy(update={
+        "claim_id": "C2",
+        "evidence_ids": ["E2"],
+        "text": "Композиция лидировала в чарте.",
+    })
+
     model = BatchModel([LLMReply(tool_call=ToolCall("submit_verdicts", {"verdicts": [
         {"id": 2, "verdict": "SUPPORTED"},
         {"id": 1, "verdict": "SUPPORTED"},
     ]}))])
+
     trace = []
+
     checked = FactChecker(repository, model).check_batch(
-        request_era, [claim, second], control=RunControl(trace.append), call_number=1,
+        request_era, [claim, second],
+        control=RunControl(trace.append),
+        call_number=1,
     )
+
     assert model.calls == sum(item.model_calls for item in checked) == 1
     assert checked[0].verdict.status == "supported"
     assert checked[1].verdict.status == "supported"
@@ -120,20 +130,32 @@ def test_batch_keeps_citations_separate_and_counts_one_model_call(repository, re
 
 def test_guarantor_cannot_be_promoted_to_treaty_party(repository):
     era = EraRequest(country_key="RU", year=1988)
+
     repository.add_evidence(Evidence(
-        **era.model_dump(), role="political_scientist", evidence_id="G", source_id="S1",
+        **era.model_dump(),
+        role="political_scientist",
+        evidence_id="G",
+        source_id="S1",
         fragment="Сторонами соглашения были Афганистан и Пакистан. СССР и США выступили гарантами.",
     ))
-    claim = Claim(claim_id="C1", role="political_scientist", evidence_ids=["G"],
-                  text="СССР и США были сторонами соглашения.")
+
+    claim = Claim(
+        claim_id="C1",
+        role="political_scientist",
+        evidence_ids=["G"],
+        text="СССР и США были сторонами соглашения.",
+    )
+
     model = FakeLLM([make_reply()])
     checked = FactChecker(repository, model).check(era, claim)
+
     assert model.calls == 1 and checked.reason_code == "PARTICIPANT_ROLE_MISMATCH"
     assert checked.verdict.status == "insufficient"
 
 
 def test_partial_batch_keeps_only_independently_verified_milestone(repository, request_era, monkeypatch):
     monkeypatch.setenv("FACTCHECK_MODE", "strict")
+
     from backend.app.agents.graph import CheckedClaim
     from backend.app.agents.runtime import atomic_claims
     from backend.app.catalog.repository import CatalogRecording
@@ -142,54 +164,94 @@ def test_partial_batch_keeps_only_independently_verified_milestone(repository, r
         supports_verdict_batch = True
 
     repository.add_evidence(Evidence(
-        **request_era.model_dump(), evidence_id="A", source_id="S1", role="musicologist",
-        fragment="Песня «Окно» была написана в 1974 году.", music_recording_id="window", music_entity="composition",
+        **request_era.model_dump(),
+        evidence_id="A",
+        source_id="S1",
+        role="musicologist",
+        fragment="Песня «Окно» была написана в 1983 году.",
+        music_recording_id="window",
+        music_entity="composition",
     ))
+
     repository.add_recording(CatalogRecording(
-        recording_id="window", title="Окно", artist="Квартет", country_key="ENGLAND", release_year=1975,
+        recording_id="window",
+        title="Окно",
+        artist="Квартет",
+        country_key="ENGLAND",
+        release_year=1984,
         evidence_ids=["A"],
     ))
+
     claims = atomic_claims(Claim(
-        claim_id="draft", role="musicologist", recording_id="window", evidence_ids=["A"],
-        text="Песня «Окно» была написана в 1974 году, записана в Москве и заняла первое место в чарте.",
+        claim_id="draft",
+        role="musicologist",
+        recording_id="window",
+        evidence_ids=["A"],
+        text="Песня «Окно» была написана в 1983 году, записана в Москве и заняла первое место в чарте.",
     ))
+
     assert len(claims) == 3
+
     model = BatchModel([LLMReply(tool_call=ToolCall("submit_verdicts", {"verdicts": [
         {"id": 2},
         {"id": 1, "verdict": "SUPPORTED"},
     ]}))])
+
     results = FactChecker(repository, model).check_batch(
-        request_era, claims, control=RunControl(lambda _: None), call_number=1,
+        request_era, claims,
+        control=RunControl(lambda _: None),
+        call_number=1,
     )
+
     assert model.calls == 1
-    assert [CheckedClaim(claim, result).publishable for claim, result in zip(claims, results, strict=True)] == [
+
+    assert [
+        CheckedClaim(claim, result).publishable
+        for claim, result in zip(claims, results, strict=True)
+    ] == [
         True, False, False,
     ]
+
     assert results[1].reason_code == "INVALID_RESPONSE"
-    assert results[2].reason_code == "MISSING_CHART_EVIDENCE"  # Deterministic check still applies.
+    assert results[2].reason_code == "MISSING_CHART_EVIDENCE"
 
 
 def test_an_album_session_for_another_song_does_not_support_the_named_recording(repository):
     seed_catalog(repository)
+
     usa = EraRequest(country_key="US", year=1982)
+
     repository.add_evidence(Evidence(
-        evidence_id="other-song", source_id="S1", country_key="US", year=1982, role="musicologist",
+        evidence_id="other-song",
+        source_id="S1",
+        country_key="US",
+        year=1982,
+        role="musicologist",
         fragment="The first recording session for Thriller took place on April 14 with McCartney for The Girl Is Mine.",
     ))
+
     claim = Claim(
-        claim_id="C1", role="musicologist", evidence_ids=["other-song"],
+        claim_id="C1",
+        role="musicologist",
+        evidence_ids=["other-song"],
         text="Песня «Billie Jean» была записана 14 апреля 1982 года вместе с Полом Маккартни.",
     )
+
     model = FakeLLM([])
     result = FactChecker(repository, model).check(usa, claim)
+
     assert result.verdict.status == "insufficient" and result.reason_code == "MISSING_RECORDING_SUBJECT"
     assert model.calls == 0
 
-    mixed = claim.model_copy(update={"evidence_ids": ["other-song", "jackson-1982-E1"]})
+    mixed = claim.model_copy(update={
+        "evidence_ids": ["other-song", "jackson-1982-E1"],
+    })
+
     model = FakeLLM([make_reply()])
     result = FactChecker(repository, model).check(usa, mixed)
+
     assert result.verdict.status == "insufficient" and result.reason_code == "MISSING_RECORDING_SUBJECT"
-    assert model.calls == 0  # Python filters the unrelated recording before judgment.
+    assert model.calls == 0
 
 
 @pytest.mark.parametrize("status", ["supported", "contradicted", "insufficient"])
@@ -368,11 +430,12 @@ def test_context_isolation(
 
     assert payload["scope"] == {
         "country_key": "ENGLAND",
-        "year": 1975,
+        "year": 1984,
     }
 
     item, = payload["claims"]
+
     assert item["id"] == 1
-    assert item["evidence"] == ["The song was released in 1975."]
+    assert item["evidence"] == ["The song was released in 1984."]
     assert "E1" not in messages[1]["content"] and "E2" not in messages[1]["content"]
     assert arguments["tools"][0]["name"] == "submit_verdicts"

@@ -18,7 +18,7 @@ from backend.app.catalog.repository import (
 def era():
     return EraRequest(
         country_key="ENGLAND",
-        year=1975,
+        year=1984,
     )
 
 
@@ -41,9 +41,9 @@ def repository(tmp_path):
             evidence_id="E1",
             source_id="S1",
             country_key="ENGLAND",
-            year=1975,
+            year=1984,
             role="musicologist",
-            fragment="The song was released in 1975.",
+            fragment="The song was released in 1984.",
         )
     )
 
@@ -52,9 +52,9 @@ def repository(tmp_path):
             evidence_id="E2",
             source_id="S1",
             country_key="ENGLAND",
-            year=1975,
+            year=1984,
             role="historian",
-            fragment="A historical event occurred in 1975.",
+            fragment="A historical event occurred in 1984.",
         )
     )
 
@@ -64,7 +64,7 @@ def repository(tmp_path):
             title="Test song",
             artist="Test artist",
             country_key="ENGLAND",
-            release_year=1975,
+            release_year=1984,
             evidence_ids=["E1"],
         )
     )
@@ -89,7 +89,7 @@ def research_llm(role):
                 name=tool_name,
                 arguments={
                     "country_key": "ENGLAND",
-                    "year": 1975,
+                    "year": 1984,
                 },
             )
         ),

@@ -1,4 +1,4 @@
-"""Run one ENGLAND 1975 Live evaluation without changing the local catalog."""
+"""Run one legacy Live evaluation without changing the local catalog."""
 
 import json
 import logging
@@ -59,7 +59,7 @@ def summary(result: ResearchResult, elapsed: float) -> dict:
     }
 
 
-def main() -> int:
+def main(*, request: EraRequest | None = None, target_recording_id: str = "kino-1982-sunny-days") -> int:
     with TemporaryDirectory() as directory:
         repo = CatalogRepository(str(Path(directory) / "catalog.db"))
         seed_catalog(repo)
@@ -68,7 +68,7 @@ def main() -> int:
             ContextBuilder(repo), lambda role: adapter,
             factchecker=FactChecker(repo, adapter),
         )
-        request = EraRequest(country_key="ENGLAND", year=1975)
+        request = request or EraRequest(country_key="RU", year=1982)
         started = monotonic()
         result = graph.run(request)
         report = summary(result, monotonic() - started)
@@ -76,7 +76,7 @@ def main() -> int:
         return 0 if (
             result.status == result.verification_status == "ok"
             and set(result.executions) == set(ACTIVE_ROLES)
-            and "queen-1975" in result.executions["musicologist"].result.recording_ids
+            and target_recording_id in result.executions["musicologist"].result.recording_ids
             and all(run.result.claims for run in result.executions.values())
             and report["checked"] == report["generated"]
             and not report["blocked"]

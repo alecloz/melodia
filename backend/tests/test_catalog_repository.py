@@ -36,7 +36,7 @@ def evidence():
         evidence_id="E1",
         source_id="S1",
         country_key="ENGLAND",
-        year=1975,
+        year=1984,
         role="musicologist",
         fragment="Synthetic test evidence",
     )
@@ -49,7 +49,7 @@ def recording():
         title="Test song",
         artist="Test artist",
         country_key="ENGLAND",
-        release_year=1975,
+        release_year=1984,
         evidence_ids=["E1"],
     )
 
@@ -98,7 +98,7 @@ def test_recording_without_evidence(repository, recording):
 def test_find_recording(populated, recording):
     request = EraRequest(
         country_key="ENGLAND",
-        year=1975,
+        year=1984,
     )
 
     assert populated.find_recordings(request) == [recording]
@@ -107,7 +107,7 @@ def test_find_recording(populated, recording):
 def test_wrong_country(populated):
     request = EraRequest(
         country_key="US",
-        year=1975,
+        year=1984,
     )
 
     assert populated.find_recordings(request) == []
@@ -116,7 +116,7 @@ def test_wrong_country(populated):
 def test_wrong_year(populated):
     request = EraRequest(
         country_key="ENGLAND",
-        year=1976,
+        year=1985,
     )
 
     assert populated.find_recordings(request) == []
@@ -125,7 +125,7 @@ def test_wrong_year(populated):
 def test_find_evidence(populated, evidence):
     request = EraRequest(
         country_key="ENGLAND",
-        year=1975,
+        year=1984,
     )
 
     assert populated.find_evidence(
@@ -137,7 +137,7 @@ def test_find_evidence(populated, evidence):
 def test_evidence_role_isolation(populated):
     request = EraRequest(
         country_key="ENGLAND",
-        year=1975,
+        year=1984,
     )
 
     assert populated.find_evidence(
@@ -156,7 +156,7 @@ def test_incompatible_evidence(
     repository.add_evidence(evidence)
 
     invalid = recording.model_copy(
-        update={"release_year": 1976}
+        update={"release_year": 1985}
     )
 
     with pytest.raises(ValueError):
@@ -168,7 +168,7 @@ def test_persistence(populated, recording):
 
     request = EraRequest(
         country_key="ENGLAND",
-        year=1975,
+        year=1984,
     )
 
     assert restored.find_recordings(request) == [recording]
