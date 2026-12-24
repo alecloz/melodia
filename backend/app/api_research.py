@@ -361,6 +361,13 @@ class ResearchService:
                 if context is not None:
                     context = dict(context)
 
+                    if (
+                        context.get("generation_messages")
+                        or context.get("judge_messages")
+                    ):
+                        context["source_run_id"] = str(run_id)
+                        context["diagnostic_origin"] = "fresh"
+
                     # В Direct LLM отсутствуют свидетельства,
                     # но существующий контракт инспектора сохраняется.
                     context.setdefault("selected_evidence_ids", [])
@@ -951,6 +958,8 @@ class ResearchService:
                     materials=snapshot.materials,
                 )
             )
+
+            contexts.extend(snapshot.diagnostics)
 
             if role not in agents:
                 agents[role] = AgentStatus(

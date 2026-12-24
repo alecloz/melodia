@@ -107,6 +107,11 @@ class ContextMetadata(ResearchTarget):
     materials: list[ContextMaterial] = Field(default_factory=list)
     checked_claim_id: str | None = None
     checked_claim_role: Role | None = None
+    generation_messages: list[dict[str, str]] = Field(default_factory=list)
+    source_run_id: str | None = None
+    diagnostic_origin: Literal["fresh", "cache"] | None = None
+    generation_call: int | None = None
+    generation_max_output_tokens: int | None = None
     judge_messages: list[dict[str, str]] = Field(default_factory=list)
     original_narrative: str | None = None
     reviewed_narrative: str | None = None

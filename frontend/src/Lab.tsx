@@ -193,6 +193,54 @@ function contextBytes(contexts: Context[]) {
   return contexts.length ? `${contexts.reduce((total, context) => total + context.size_bytes, 0).toLocaleString('ru-RU')} байт` : noData
 }
 
+function PromptMessage({
+  message,
+}: {
+  message: { role: string; content: string }
+}) {
+  const [copyStatus, setCopyStatus] = useState<
+    'idle' | 'copied' | 'failed'
+  >('idle')
+
+  const label = message.role === 'system'
+    ? 'System Prompt'
+    : message.role === 'user'
+      ? 'User Prompt'
+      : message.role
+
+  async function copyPrompt() {
+    try {
+      await navigator.clipboard.writeText(message.content)
+      setCopyStatus('copied')
+    } catch {
+      setCopyStatus('failed')
+    }
+  }
+
+  return <ContextSection label={label}>
+    <button
+      type="button"
+      className="outline-button"
+      onClick={() => void copyPrompt()}
+    >
+      {copyStatus === 'copied'
+        ? '\u0421\u043a\u043e\u043f\u0438\u0440\u043e\u0432\u0430\u043d\u043e'
+        : '\u041a\u043e\u043f\u0438\u0440\u043e\u0432\u0430\u0442\u044c'}
+    </button>
+
+    {copyStatus === 'failed' && <p role="status">
+      {'\u041d\u0435 \u0443\u0434\u0430\u043b\u043e\u0441\u044c \u0441\u043a\u043e\u043f\u0438\u0440\u043e\u0432\u0430\u0442\u044c'}
+    </p>}
+
+    <pre style={{
+      whiteSpace: 'pre-wrap',
+      overflowWrap: 'anywhere',
+    }}>
+      {message.content}
+    </pre>
+  </ContextSection>
+}
+
 function Inspector({ result, trace }: { result: Research | null; trace: Trace[] }) {
   const contexts = result?.context_inspector ?? []
   const scope = result && `${result.country_key ? countryName(result.country_key, result.year) : result.country || noData} · ${result.year}`
@@ -202,6 +250,9 @@ function Inspector({ result, trace }: { result: Research | null; trace: Trace[] 
       const latest = trace.findLast(entry => entry.role === role && entry.event.startsWith('agent_'))
       const status = agent?.status ?? latest?.status ?? 'not_run'
       const snapshots = contexts.filter(context => context.role === role)
+      const generationContexts = snapshots.filter(
+        context => !!context.generation_messages?.length,
+      )
       const materials = [...new Map(snapshots.flatMap(context => context.materials ?? [])
         .map(material => [material.evidence_id, material])).values()]
       const sources = [...new Map(materials.map(({ source }) => [source.source_id, source])).values()]
@@ -258,6 +309,38 @@ function Inspector({ result, trace }: { result: Research | null; trace: Trace[] 
                 <li key={index}>{item.id} · {exclusionReasons[item.reason] ?? item.reason}</li>)}</ul>}
             </div>)}
           </ContextSection>
+          {generationContexts.length > 0
+            ? generationContexts.map((context, index) =>
+              <ContextSection
+                key={index}
+                label={`GigaChat / ${context.generation_call ?? index + 1}`}
+              >
+                <p className="muted">
+                  UTF-8: {contextBytes([context])}
+                </p>
+
+                {context.source_run_id && <p className="muted">
+                  Run ID: {context.source_run_id}
+                </p>}
+
+                {context.diagnostic_origin && <p className="muted">
+                  {context.diagnostic_origin === 'cache' ? 'CACHE' : 'LIVE'}
+                </p>}
+
+                {context.generation_max_output_tokens != null && <p>
+                  Max output tokens: {context.generation_max_output_tokens}
+                </p>}
+
+                {context.generation_messages?.map((message, messageIndex) =>
+                  <PromptMessage key={messageIndex} message={message} />
+                )}
+              </ContextSection>
+            )
+            : result?.narratives?.some(item => item.role === role) &&
+              <ContextSection label="GigaChat">
+                <p>{'\u0414\u0430\u043d\u043d\u044b\u0435 \u043d\u0435 \u0441\u043e\u0445\u0440\u0430\u043d\u0435\u043d\u044b'}</p>
+              </ContextSection>
+          }
           <ContextSection label="Свидетельства">
             {materials.length ? materials.map(material => <div className="evidence" key={material.evidence_id}>
               <a href={material.source.url} target="_blank" rel="noreferrer">{material.source.title}</a> · <code>{material.evidence_id}</code>
@@ -322,11 +405,16 @@ function Inspector({ result, trace }: { result: Research | null; trace: Trace[] 
             <div><dt>Свидетельства</dt><dd>{context.selected_evidence_ids.length}</dd></div>
           </dl>
           {context.review_reason && <p><code>{context.review_reason}</code></p>}
+          {context.source_run_id && <p className="muted">
+            Run ID: {context.source_run_id}
+          </p>}
+
+          {context.diagnostic_origin && <p className="muted">
+            {context.diagnostic_origin === 'cache' ? 'CACHE' : 'LIVE'}
+          </p>}
+
           {context.judge_messages?.map((message, messageIndex) =>
-            <ContextSection key={messageIndex}
-              label={message.role === 'system' ? 'System Prompt' : 'User Prompt'}>
-              <pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{message.content}</pre>
-            </ContextSection>
+            <PromptMessage key={messageIndex} message={message} />
           )}
           <ContextSection label="Исходный рассказ">
             <p style={{ whiteSpace: 'pre-wrap' }}>{context.original_narrative ?? noData}</p>

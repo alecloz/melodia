@@ -322,10 +322,23 @@ def test_song_switch_changes_only_music_context_for_generator_and_judge(make_app
                        if call.kwargs["messages"][1]["content"].endswith(stories[role]))
             for role in generator_messages
         }
+        assert generator_messages == {
+            context["role"]: context["generation_messages"]
+            for context in result["context_inspector"]
+            if context["generation_messages"]
+            and context["diagnostic_origin"] == "fresh"
+        }
         assert judge_messages == {
             context["checked_claim_role"]: context["judge_messages"]
-            for context in result["context_inspector"] if context["judge_messages"]
+            for context in result["context_inspector"]
+            if context["judge_messages"]
+            and context["diagnostic_origin"] == "fresh"
         }
+        assert all(
+            context["source_run_id"] == result["run_id"]
+            for context in result["context_inspector"]
+            if context["diagnostic_origin"] == "fresh"
+        )
         generator.complete.reset_mock()
         judge.complete.reset_mock()
         return generator_messages, judge_messages
@@ -338,6 +351,40 @@ def test_song_switch_changes_only_music_context_for_generator_and_judge(make_app
         assert [data["role"] for name, data in events if name == "agent_started"] == ["musicologist"]
         assert generator.complete.call_count == judge.complete.call_count == 1
         assert {n["role"] for n in mixed["narratives"] if n["origin"] == "cache"} == set(ACTIVE_ROLES) - {"musicologist"}
+        cached_contexts = [
+            context
+            for context in mixed["context_inspector"]
+            if context["diagnostic_origin"] == "cache"
+        ]
+
+        assert len(cached_contexts) == 8
+
+        assert {
+            context["role"]: context["generation_messages"]
+            for context in cached_contexts
+            if context["generation_messages"]
+        } == {
+            role: messages
+            for role, messages in first[0].items()
+            if role != "musicologist"
+        }
+
+        assert {
+            context["checked_claim_role"]: context["judge_messages"]
+            for context in cached_contexts
+            if context["judge_messages"]
+        } == {
+            role: messages
+            for role, messages in first[1].items()
+            if role != "musicologist"
+        }
+
+        assert all(
+            context["source_run_id"] == initial["run_id"]
+            and context["recording_id"] is None
+            for context in cached_contexts
+        )
+
         mixed_prompts = captured(mixed)
         refreshed, _ = stream(client, {**other, "force_refresh": True})
         second = captured(refreshed)
@@ -496,3 +543,344 @@ def test_invalid_workflow_configuration_is_rejected(make_app, kwargs):
     with pytest.raises(ValueError, match="workflow"):
         with TestClient(make_app(**kwargs), base_url="http://localhost"):
             pytest.fail("Invalid configuration unexpectedly started")
+
+
+# BUG-004: prompt observability and archived diagnostics.
+
+def prompt_diagnostics(result):
+    return [
+        context
+        for context in result["context_inspector"]
+        if context["generation_messages"] or context["judge_messages"]
+    ]
+
+
+def test_bug004_full_cache_restores_exact_prompt_diagnostics(make_app):
+    generator = scripted([GENERATED] * 5)
+    judge = scripted([VERIFIED] * 5)
+
+    app = make_app(
+        generator_factory=lambda control: generator,
+        judge_factory=lambda: judge,
+    )
+
+    with TestClient(app, base_url="http://localhost") as client:
+        initial, events = stream(client)
+
+        response = client.post(
+            "/api/research/context",
+            json=SELECTION,
+        )
+        assert response.status_code == 200
+
+        preview = response.json()
+        cached, _ = stream(client)
+
+    fresh = prompt_diagnostics(initial)
+
+    assert len(fresh) == 10
+
+    assert {
+        context["role"]: context["generation_messages"]
+        for context in fresh
+        if context["generation_messages"]
+    } == {
+        generator_role(call.kwargs["messages"]): call.kwargs["messages"]
+        for call in generator.complete.call_args_list
+    }
+
+    assert all(
+        context["source_run_id"] == initial["run_id"]
+        and context["diagnostic_origin"] == "fresh"
+        for context in fresh
+    )
+
+    expected = sorted(
+        json.dumps(
+            {**context, "diagnostic_origin": "cache"},
+            sort_keys=True,
+        )
+        for context in fresh
+    )
+
+    for restored in (preview, cached):
+        assert restored["model_calls"] == 0
+        assert restored["tool_calls"] == 0
+
+        actual = sorted(
+            json.dumps(context, sort_keys=True)
+            for context in prompt_diagnostics(restored)
+        )
+
+        assert actual == expected
+
+    assert preview["context_cache"]["snapshot_only"] is True
+
+    assert generator.complete.call_count == 5
+    assert judge.complete.call_count == 5
+
+    for name, event in events:
+        if name != "research_finished":
+            assert "generation_messages" not in event
+            assert "judge_messages" not in event
+            assert "context" not in event
+
+    for context in fresh:
+        for message in (
+            context["generation_messages"] + context["judge_messages"]
+        ):
+            assert set(message) == {"role", "content"}
+
+
+def test_bug004_history_lookup_is_owner_scoped(make_app):
+    from hashlib import sha256
+
+    generator = scripted([GENERATED] * 5)
+    judge = scripted([VERIFIED] * 5)
+
+    app = make_app(
+        generator_factory=lambda control: generator,
+        judge_factory=lambda: judge,
+    )
+
+    browser_a = "A" * 43
+    browser_b = "B" * 43
+
+    owner_a = sha256(f"{browser_a}:".encode()).hexdigest()
+    owner_b = sha256(f"{browser_b}:".encode()).hexdigest()
+
+    with TestClient(app, base_url="http://localhost") as client:
+        client.cookies.set("melodia_research", browser_a)
+
+        initial, _ = stream(client)
+
+        own = client.post("/api/research/context", json=SELECTION)
+
+        assert own.status_code == 200
+        assert len(prompt_diagnostics(own.json())) == 10
+
+        client.cookies.clear()
+        client.cookies.set("melodia_research", browser_b)
+
+        foreign = client.post("/api/research/context", json=SELECTION)
+
+        assert foreign.status_code == 200
+        assert foreign.json()["narratives"] == []
+        assert prompt_diagnostics(foreign.json()) == []
+
+        # Simulate an archive row with the same run ID
+        # belonging to another owner.
+        with closing(sqlite3.connect(app.state.catalog.db_path)) as db, db:
+            changed = db.execute(
+                "UPDATE research_runs SET owner = ? "
+                "WHERE owner = ? AND run_id = ?",
+                (owner_b, owner_a, initial["run_id"]),
+            ).rowcount
+
+            assert changed == 1
+
+        client.cookies.clear()
+        client.cookies.set("melodia_research", browser_a)
+
+        restored = client.post("/api/research/context", json=SELECTION)
+
+        assert restored.status_code == 200
+        assert len(restored.json()["narratives"]) == 5
+        assert prompt_diagnostics(restored.json()) == []
+        assert restored.json()["model_calls"] == 0
+
+    assert generator.complete.call_count == 5
+    assert judge.complete.call_count == 5
+
+
+def test_bug004_old_history_restores_only_genuinely_saved_prompts(make_app):
+    generator = scripted([GENERATED] * 5)
+    judge = scripted([VERIFIED] * 5)
+
+    app = make_app(
+        generator_factory=lambda control: generator,
+        judge_factory=lambda: judge,
+    )
+
+    with TestClient(app, base_url="http://localhost") as client:
+        initial, _ = stream(client)
+
+        expected = {
+            context["checked_claim_role"]: context["judge_messages"]
+            for context in prompt_diagnostics(initial)
+            if context["judge_messages"]
+        }
+
+        with closing(sqlite3.connect(app.state.catalog.db_path)) as db, db:
+            row = db.execute(
+                "SELECT payload FROM research_runs WHERE run_id = ?",
+                (initial["run_id"],),
+            ).fetchone()
+
+            history = json.loads(row[0])
+
+            history["context_inspector"] = [
+                context
+                for context in history["context_inspector"]
+                if not context.get("generation_messages")
+            ]
+
+            for context in history["context_inspector"]:
+                context.pop("source_run_id", None)
+                context.pop("diagnostic_origin", None)
+                context.pop("generation_messages", None)
+                context.pop("generation_call", None)
+
+                for message in context.get("judge_messages", []):
+                    # Synthetic metadata must not escape the history.
+                    message["authorization"] = "TEST_METADATA_SENTINEL"
+
+            db.execute(
+                "UPDATE research_runs SET payload = ? WHERE run_id = ?",
+                (json.dumps(history), initial["run_id"]),
+            )
+
+        response = client.post(
+            "/api/research/context",
+            json=SELECTION,
+        )
+
+        assert response.status_code == 200
+
+        restored = response.json()
+        contexts = prompt_diagnostics(restored)
+
+        assert len(contexts) == 5
+
+        assert all(
+            not context["generation_messages"]
+            and context["diagnostic_origin"] == "cache"
+            and context["source_run_id"] == initial["run_id"]
+            for context in contexts
+        )
+
+        assert {
+            context["checked_claim_role"]: context["judge_messages"]
+            for context in contexts
+        } == expected
+
+        assert "TEST_METADATA_SENTINEL" not in response.text
+        assert restored["model_calls"] == 0
+
+    assert generator.complete.call_count == 5
+    assert judge.complete.call_count == 5
+
+
+@pytest.mark.parametrize(
+    "damage",
+    [
+        "malformed-json",
+        "invalid-context-collection",
+        "invalid-context-items",
+        "wrong-run-scope",
+        "wrong-context-scope",
+    ],
+)
+def test_bug004_damaged_history_does_not_break_cached_results(make_app, damage):
+    generator = scripted([GENERATED] * 5)
+    judge = scripted([VERIFIED] * 5)
+
+    app = make_app(
+        generator_factory=lambda control: generator,
+        judge_factory=lambda: judge,
+    )
+
+    with TestClient(app, base_url="http://localhost") as client:
+        initial, _ = stream(client)
+
+        with closing(sqlite3.connect(app.state.catalog.db_path)) as db, db:
+            row = db.execute(
+                "SELECT payload FROM research_runs WHERE run_id = ?",
+                (initial["run_id"],),
+            ).fetchone()
+
+            history = json.loads(row[0])
+
+            if damage == "malformed-json":
+                modified = "{broken"
+            else:
+                if damage == "invalid-context-collection":
+                    history["context_inspector"] = 42
+
+                elif damage == "invalid-context-items":
+                    history["context_inspector"] = [
+                        None,
+                        42,
+                        {"role": "invalid"},
+                    ]
+
+                elif damage == "wrong-run-scope":
+                    history["year"] = 2019
+
+                elif damage == "wrong-context-scope":
+                    for context in history["context_inspector"]:
+                        context["year"] = 2019
+
+                modified = json.dumps(history)
+
+            db.execute(
+                "UPDATE research_runs SET payload = ? WHERE run_id = ?",
+                (modified, initial["run_id"]),
+            )
+
+        response = client.post(
+            "/api/research/context",
+            json=SELECTION,
+        )
+
+        assert response.status_code == 200
+
+        restored = response.json()
+
+        assert len(restored["narratives"]) == 5
+        assert prompt_diagnostics(restored) == []
+        assert restored["model_calls"] == 0
+
+    assert generator.complete.call_count == 5
+    assert judge.complete.call_count == 5
+
+
+def test_bug004_clear_cache_never_restores_diagnostics_from_history_alone(make_app):
+    generator = scripted([GENERATED] * 5)
+    judge = scripted([VERIFIED] * 5)
+
+    app = make_app(
+        generator_factory=lambda control: generator,
+        judge_factory=lambda: judge,
+    )
+
+    with TestClient(app, base_url="http://localhost") as client:
+        initial, _ = stream(client)
+
+        with closing(sqlite3.connect(app.state.catalog.db_path)) as db:
+            owner, = db.execute(
+                "SELECT owner FROM research_runs WHERE run_id = ?",
+                (initial["run_id"],),
+            ).fetchone()
+
+        assert app.state.research.clear_cache(owner) == 5
+
+        response = client.post(
+            "/api/research/context",
+            json=SELECTION,
+        )
+
+        assert response.status_code == 200
+        assert response.json()["narratives"] == []
+        assert prompt_diagnostics(response.json()) == []
+        assert response.json()["model_calls"] == 0
+
+        with closing(sqlite3.connect(app.state.catalog.db_path)) as db:
+            assert db.execute(
+                "SELECT 1 FROM research_runs "
+                "WHERE owner = ? AND run_id = ?",
+                (owner, initial["run_id"]),
+            ).fetchone() == (1,)
+
+    assert generator.complete.call_count == 5
+    assert judge.complete.call_count == 5

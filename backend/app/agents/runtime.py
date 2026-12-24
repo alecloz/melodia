@@ -477,7 +477,28 @@ class AgentHarness:
 
             while True:
                 model_calls += 1
-                event("model_started", call=model_calls)
+
+                generation_messages = [
+                    {
+                        "role": message["role"],
+                        "content": message["content"],
+                    }
+                    for message in messages
+                ]
+
+                event(
+                    "model_started",
+                    call=model_calls,
+                    context={
+                        "generation_messages": generation_messages,
+                        "generation_call": model_calls,
+                        "generation_max_output_tokens": self.max_output_tokens,
+                        "size_bytes": sum(
+                            len(message["content"].encode("utf-8"))
+                            for message in generation_messages
+                        ),
+                    },
+                )
 
                 try:
                     reply = self.llm.complete(

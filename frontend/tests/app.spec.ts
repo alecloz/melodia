@@ -112,6 +112,53 @@ async function fixtures(page: Page, options: { playbackUnavailable?: boolean; pa
           { provider: 'yandex', media_type: 'audio', embed_url: secondEmbed, source_url: 'https://music.yandex.ru/album/456/track/789' },
         ] : [{ provider: 'zvuk', media_type: 'audio', embed_url: firstEmbed, source_url: 'https://zvuk.com/track/123' }] } })
       }
+      case '/api/research/context': {
+        expect(route.request().method()).toBe('POST')
+
+        const era = route.request().postDataJSON() as EraSelection
+        const hasEpoch = epochs.has(scope(era))
+        const music = recordings.get(key(era))
+
+        const narratives = [
+          ...(hasEpoch ? epochReports() : []),
+          ...(music ? [music] : []),
+        ].map(item => ({ ...item, origin: 'cache' }))
+
+        return route.fulfill({
+          json: {
+            ...era,
+            run_id: 'snapshot-' + key(era),
+            status: !narratives.length
+              ? 'empty'
+              : hasEpoch && (!era.recording_id || music)
+                ? 'ok'
+                : 'partial',
+            verification_status: narratives.length ? 'ok' : 'empty',
+            elapsed_ms: 0,
+            context_cache: cacheInfo(
+              hasEpoch,
+              !!music,
+              era.recording_id,
+              true,
+            ),
+            narratives,
+            published_claims: [],
+            factchecks: [],
+            agents: narratives.map(({ role }) => ({
+              role,
+              origin: 'cache',
+              status: 'ok',
+              model_calls: 0,
+              tool_calls: 0,
+            })),
+            agent_trace: [],
+            context_inspector: [],
+            model_calls: 0,
+            tool_calls: 0,
+            blocked_claims: 0,
+          },
+        })
+      }
       case '/api/research/stream': {
         const era = route.request().postDataJSON() as EraSelection
         const run_id = 'run-' + (runs.push(era))
@@ -678,6 +725,7 @@ test('streams a verified card before completion and rejects duplicate starts', a
   const start = startResearch(page)
   await expect(start).toBeVisible()
   expect(await page.evaluate(() => sessionStorage.getItem('manual-starts'))).toBeNull()
+  await expect(start).toBeEnabled()
   await start.evaluate(button => { (button as HTMLButtonElement).click(); (button as HTMLButtonElement).click() })
   await expect(page.getByText(/Пошёл искать нужную пластинку/)).toBeVisible()
   await page.evaluate(() => window.dispatchEvent(new Event('publish-fixture')))
@@ -730,4 +778,62 @@ test('classical work selection uses its own stream, results and playable parts',
   ])
   expect(classicalRuns).toEqual(['moonlight', 'eroica'])
   expect(runs).toHaveLength(1)
+})
+
+test('BUG-003: restores research after reload without another model stream', async ({ page }) => {
+  const runs = await fixtures(page)
+  const streams: string[] = []
+
+  page.on('request', request => {
+    if (new URL(request.url()).pathname === '/api/research/stream') {
+      streams.push(request.url())
+    }
+  })
+
+  await page.goto('/')
+
+  await startResearch(page).click()
+
+  await expect(
+    page.getByText(
+      '\u0418\u0441\u0441\u043b\u0435\u0434\u043e\u0432\u0430\u043d\u0438\u0435 \u0437\u0430\u0432\u0435\u0440\u0448\u0435\u043d\u043e',
+      { exact: true },
+    ),
+  ).toBeVisible()
+
+  await openReport(page, '\u0418\u0441\u0442\u043e\u0440\u0438\u044f')
+
+  await expect(
+    page.getByText(epochText, { exact: true }),
+  ).toBeVisible()
+
+  expect(runs).toHaveLength(1)
+  expect(streams).toHaveLength(1)
+
+  const restored = page.waitForResponse(
+    response =>
+      new URL(response.url()).pathname === '/api/research/context'
+      && response.request().method() === 'POST'
+      && response.ok()
+      && response.request().postDataJSON().recording_id === kino.recording_id,
+  )
+
+  await page.reload()
+  await restored
+
+  await expect(
+    page.getByText(
+      '\u0421\u043e\u0445\u0440\u0430\u043d\u0451\u043d\u043d\u044b\u0435 \u0440\u0435\u0437\u0443\u043b\u044c\u0442\u0430\u0442\u044b',
+      { exact: true },
+    ),
+  ).toBeVisible()
+
+  await openReport(page, '\u0418\u0441\u0442\u043e\u0440\u0438\u044f')
+
+  await expect(
+    page.getByText(epochText, { exact: true }),
+  ).toBeVisible()
+
+  expect(runs).toHaveLength(1)
+  expect(streams).toHaveLength(1)
 })

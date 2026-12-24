@@ -76,6 +76,11 @@ export type Context = ResearchTarget & {
   excluded: { id: string; reason: string }[]
   checked_claim_id?: string | null
   checked_claim_role?: Role | null
+  generation_messages?: { role: string; content: string }[]
+  source_run_id?: string | null
+  diagnostic_origin?: 'fresh' | 'cache' | null
+  generation_call?: number | null
+  generation_max_output_tokens?: number | null
   judge_messages?: { role: string; content: string }[]
   original_narrative?: string | null
   reviewed_narrative?: string | null

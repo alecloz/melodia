@@ -6,7 +6,7 @@ from pydantic import Field, ValidationError
 from backend.app.agents.contracts import AgentContract, EraRequest, ResearchScope, Role
 from backend.app.agents.graph import ACTIVE_ROLES
 from backend.app.agents.factcheck_contract import factcheck_mode, TECHNICAL
-from backend.app.api_contracts import ContextMaterial, FactcheckEntry, PublishedClaim, PublishedNarrative, ResearchResponse
+from backend.app.api_contracts import ContextMaterial, ContextMetadata, FactcheckEntry, PublishedClaim, PublishedNarrative, ResearchResponse
 from backend.app.catalog.repository import CatalogRepository
 
 
@@ -32,6 +32,11 @@ class VerifiedRole(AgentContract):
     claims: list[PublishedClaim]
     checks: list[FactcheckEntry]
     materials: list[ContextMaterial]
+    diagnostics: list[ContextMetadata] = Field(
+        default_factory=list,
+        exclude=True,
+        repr=False,
+    )
 
     def matches(self, role: Role, recording_id: str | None) -> bool:
         if self.narrative is not None:
@@ -123,6 +128,139 @@ def _epoch_context_version(era: ResearchScope, direct: bool) -> str:
     return CONTEXT_VERSION
 
 
+def _restore_diagnostics(
+    payload: dict,
+    snapshot: VerifiedRole,
+    era: ResearchScope,
+    role: Role,
+    recording_id: str | None,
+) -> list[ContextMetadata]:
+    """Restore only prompt diagnostics belonging to the cached role."""
+
+    country = getattr(era, "country_key", None)
+    work_id = getattr(era, "work_id", None)
+
+    expected_recording = (
+        recording_id if role == "musicologist" else None
+    )
+
+    if (
+        payload.get("run_id") != snapshot.run_id
+        or payload.get("country_key") != country
+        or payload.get("year") != era.year
+        or payload.get("work_id") != work_id
+    ):
+        return []
+
+    if (
+        role == "musicologist"
+        and payload.get("recording_id") != expected_recording
+    ):
+        return []
+
+    restored = []
+
+    archived_contexts = payload.get("context_inspector")
+    if not isinstance(archived_contexts, list):
+        return restored
+
+    for raw in archived_contexts:
+        try:
+            context = ContextMetadata.model_validate(raw)
+        except ValidationError:
+            continue
+
+        if (
+            context.country_key != country
+            or context.year != era.year
+            or context.work_id != work_id
+            or context.recording_id != expected_recording
+        ):
+            continue
+
+        generation = (
+            context.role == role
+            and bool(context.generation_messages)
+        )
+
+        judge = (
+            context.role == "factchecker"
+            and context.checked_claim_role == role
+            and bool(context.judge_messages)
+        )
+
+        if not generation and not judge:
+            continue
+
+        original_messages = (
+            context.generation_messages
+            if generation
+            else context.judge_messages
+        )
+
+        if any(
+            message.get("role") not in {"system", "user"}
+            or not isinstance(message.get("content"), str)
+            for message in original_messages
+        ):
+            continue
+
+        messages = [
+            {
+                "role": message["role"],
+                "content": message["content"],
+            }
+            for message in original_messages
+        ]
+
+        if not messages:
+            continue
+
+        details = (
+            {
+                "generation_messages": messages,
+                "generation_call": context.generation_call,
+                "generation_max_output_tokens":
+                    context.generation_max_output_tokens,
+            }
+            if generation
+            else {
+                "checked_claim_role": role,
+                "judge_messages": messages,
+                "original_narrative":
+                    context.original_narrative,
+                "reviewed_narrative":
+                    context.reviewed_narrative,
+                "review_status": context.review_status,
+                "review_reason": context.review_reason,
+                "review_model_calls": context.review_model_calls,
+            }
+        )
+
+        restored.append(
+            ContextMetadata(
+                country_key=country,
+                year=era.year,
+                work_id=work_id,
+                recording_id=expected_recording,
+                role=context.role,
+                source_run_id=snapshot.run_id,
+                diagnostic_origin="cache",
+                size_bytes=sum(
+                    len(message["content"].encode("utf-8"))
+                    for message in messages
+                ),
+                selected_evidence_ids=[],
+                selected_recording_ids=[],
+                excluded=[],
+                materials=[],
+                **details,
+            )
+        )
+
+    return restored
+
+
 def load_verified(
     repository: CatalogRepository, owner: str, era: ResearchScope,
     recording_id: str | None, *, direct: bool = False,
@@ -143,6 +281,46 @@ def load_verified(
             continue
         if snapshot.matches(role, recording_id):
             snapshots[role] = snapshot
+
+    if direct and snapshots:
+        histories = {}
+
+        with closing(repository._connect()) as db:
+            for role, snapshot in snapshots.items():
+                if snapshot.narrative is None or not snapshot.run_id:
+                    continue
+
+                if snapshot.run_id not in histories:
+                    row = db.execute(
+                        "SELECT payload FROM research_runs "
+                        "WHERE owner = ? AND run_id = ?",
+                        (owner, snapshot.run_id),
+                    ).fetchone()
+
+                    try:
+                        history = json.loads(row[0]) if row else None
+                    except (TypeError, ValueError):
+                        history = None
+
+                    histories[snapshot.run_id] = (
+                        history if isinstance(history, dict) else {}
+                    )
+
+                history = histories[snapshot.run_id]
+
+                if history:
+                    snapshots[role] = snapshot.model_copy(
+                        update={
+                            "diagnostics": _restore_diagnostics(
+                                history,
+                                snapshot,
+                                era,
+                                role,
+                                recording_id,
+                            ),
+                        },
+                    )
+
     return snapshots
 
 
